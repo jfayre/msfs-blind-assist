@@ -402,8 +402,55 @@
     return false;
   };
   A.block('value group',
-    function (el) { return el.children.length > 0 && !!A.valueParts(el) && !A.holdsPairList(el); },
+    function (el) {
+      return el.children.length > 0 && !el.ownerSVGElement && String(el.tagName).toLowerCase() !== 'svg' &&
+             !!A.valueParts(el) && !A.holdsPairList(el);
+    },
     function (el, els) { els.push(A.el(el, { kind: 'static', text: A.valueLine(A.valueParts(el)) })); });
+
+  // SysView: each system page is one SVG diagram. Its text is drawn as separate <text> pieces;
+  // the general value-line rule would join neighbours that are not a pair ("P" + "CTR 1"), so the
+  // diagram is read by its own structure: tank name: quantity, a pump by its label, an engine by
+  // its name: flow, readouts in name/value pairs, enclosure labels as headings. The legend
+  // (FLOWING, PRESSURISED...) names colours, which the reader cannot carry, so it is left out.
+  A.svgText = function (el) { return A.textOf(el); };
+  A.svgFirst = function (g, cls) { return A.svgText(g.querySelector('.' + cls)); };
+  A.svgWalk = function (n, els) {
+    for (var i = 0; i < n.children.length; i++) {
+      var c = n.children[i];
+      if (A.isHidden(c)) continue;
+      var tag = String(c.tagName).toLowerCase();
+      if (A.hasClass(c, 'sv-tank')) {
+        var tn = A.svgFirst(c, 'sv-tank__name'), tq = A.svgFirst(c, 'sv-tank__qty');
+        if (tn) els.push(A.el(c, { kind: 'static', text: tn + (tq ? ': ' + tq : '') }));
+      } else if (A.hasClass(c, 'sv-pump')) {
+        var pl = A.svgFirst(c, 'sv-fuel-label');
+        if (pl) els.push(A.el(c, { kind: 'static', text: pl + ' pump' }));
+      } else if (A.hasClass(c, 'sv-engine')) {
+        var en = A.svgFirst(c, 'sv-engine__name'), ef = A.svgFirst(c, 'sv-engine__flow');
+        if (en || ef) els.push(A.el(c, { kind: 'static', text: en && ef ? en + ': ' + ef : (en || ef) }));
+      } else if (A.hasClass(c, 'sv-enclosure__label')) {
+        if (A.svgText(c)) els.push(A.el(c, { kind: 'heading', level: 3, text: A.svgText(c) }));
+      } else if (A.hasClass(c, 'sv-fuel-readout')) {
+        // A readout name, then its value as the next readout ("TOTAL", "13517 LB").
+        var nx = c.nextElementSibling;
+        if (nx && A.hasClass(nx, 'sv-fuel-readout') && !A.isHidden(nx)) {
+          els.push(A.el(c, { kind: 'static', text: A.svgText(c) + ': ' + A.svgText(nx) }));
+          i++;
+        } else if (A.svgText(c)) {
+          els.push(A.el(c, { kind: 'static', text: A.svgText(c) }));
+        }
+      } else if (tag === 'text') {
+        if (A.svgText(c)) els.push(A.el(c, { kind: 'static', text: A.svgText(c) }));
+      } else {
+        A.svgWalk(c, els);
+      }
+    }
+  };
+  A.block('system diagram',
+    function (el) { return String(el.tagName).toLowerCase() === 'svg' && A.hasClass(el, 'sv-diagram'); },
+    function (el, els) { A.svgWalk(el, els); });
+  A.block('system legend', function (el) { return A.hasClass(el, 'sv-legend'); }, function () {});
 
   // ---------------------------------------------------------------------------------
   // generic rules
@@ -458,6 +505,38 @@
     return A.el(el, { kind: 'button', text: A.partsText(el) || A.classDerivedName(el), clickable: true, disabled: !!el.disabled });
   };
 
+  A.BOTTOM_BAR_HEADING = 'EFB controls';
+
+  // The EFB's modal containers: confirmations (.popup), planner and settings overlays
+  // (.popup-overlay), the mount adjuster and the pause-at-ToD overlay. Each is in the DOM all the
+  // time, hidden until shown.
+  A.isDialog = function (el) {
+    return A.hasClass(el, 'popup') || A.hasClass(el, 'popup-overlay') ||
+           A.hasClass(el, 'efb-position-adjusment-popup') || A.hasClass(el, 'paused-overlay');
+  };
+  A.openDialogs = function () {
+    var all = A.root().querySelectorAll('.popup, .popup-overlay, .efb-position-adjusment-popup, .paused-overlay');
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], shown = !A.isHidden(el);
+      for (var p = el.parentElement; shown && p && p !== A.root(); p = p.parentElement) if (A.isHidden(p)) shown = false;
+      if (shown) out.push(el);
+    }
+    return out;
+  };
+  A.dialogParts = function (dlg) {
+    var t = dlg.querySelector('.popup-title, h2');
+    var b = dlg.querySelector('.popup__body, .popup-body, [class*="__message"], p');
+    if (t && A.isHidden(t)) t = null;
+    if (b && A.isHidden(b)) b = null;
+    return { titleEl: t, bodyEl: b, title: A.txt(t), body: A.txt(b) };
+  };
+
+  // The page shown: the visible .page element's class names it, in the dashboard buttons' words.
+  A.PAGE_NAMES = [['page-dashboard', 'Dashboard'], ['page-flight-plan', 'Flight Ops'],
+    ['page-ground-services', 'Ground Ops'], ['page-sys-view', 'SysView'], ['page-settings', 'Settings'],
+    ['page-throttle-calibration', 'Throttle Calibration'], ['page-charts', 'Charts']];
+
   A.collect = function () {
     var els = [];
     A._idx = 0;
@@ -468,7 +547,25 @@
     for (var s = 0; s < stale.length; s++) stale[s].removeAttribute(A.ATTR);
     A.markClaims(A.root());
 
+    // An open dialog is read first, as one alert (title: message), then its buttons. The main
+    // walk skips it, so its title is read once.
+    var dialogs = A.openDialogs();
+    for (var d = 0; d < dialogs.length; d++) {
+      var dlg = dialogs[d];
+      var parts = A.dialogParts(dlg);
+      var msg = parts.title + (parts.title && parts.body ? ': ' : '') + parts.body;
+      if (msg) els.push(A.el(dlg, { kind: 'alert', live: 'assertive', text: msg }));
+      if (parts.titleEl) parts.titleEl.setAttribute(A.CLAIM, '1');
+      if (parts.bodyEl) parts.bodyEl.setAttribute(A.CLAIM, '1');
+      for (var dc = 0; dc < dlg.children.length; dc++) walk(dlg.children[dc]);
+    }
+
+    var bottomBar = null;
     function walkBody(el) {
+      if (A.isDialog(el)) return;                   // read above, when open
+      // The bottom bar (brightness, power, time acceleration, panel states) is read after the
+      // page's own content, under its own heading: it is the same on every page.
+      if (A.hasClass(el, 'efb-settings-menu')) { bottomBar = el; return; }
       if (A.runBlocks(el, els)) return;
       if (A.isControl(el)) {
         var c = A.controlFor(el);
@@ -497,6 +594,10 @@
     }
 
     walk(A.root());
+    if (bottomBar) {
+      els.push(A.el(null, { kind: 'heading', level: 2, text: A.BOTTOM_BAR_HEADING }));
+      for (var bc = 0; bc < bottomBar.children.length; bc++) walk(bottomBar.children[bc]);
+    }
 
     // A powered-off or still-loading EFB renders nothing visible: say so rather than show an
     // empty list a pilot would take for a page with nothing on it.
@@ -504,7 +605,14 @@
     return els;
   };
 
-  A.currentPage = function () { return ''; };
+  A.currentPage = function () {
+    var pages = A.root().querySelectorAll('.page');
+    for (var i = 0; i < pages.length; i++) {
+      if (A.isHidden(pages[i])) continue;
+      for (var n = 0; n < A.PAGE_NAMES.length; n++) if (A.hasClass(pages[i], A.PAGE_NAMES[n][0])) return A.PAGE_NAMES[n][1];
+    }
+    return '';
+  };
 
   // The observer is disconnected around collect(): collect() stamps attributes itself, and an
   // observer watching attributes would re-arm the dirty flag from the reader's own bookkeeping,
