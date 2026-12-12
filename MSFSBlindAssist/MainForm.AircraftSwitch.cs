@@ -1050,6 +1050,8 @@ public partial class MainForm
             coherentMd11Efb.Dispose();
             coherentMd11Efb = null;
         }
+        // The Global 6000's two EFB clients hold their views' sockets the same way.
+        DisposeGlobal6000Efbs();
 
         // Dispose FBW A380 MCDU + EFB forms on swap; disposing the forms clears
         // their state-update wiring so the next aircraft doesn't get cross-talk.

@@ -134,6 +134,18 @@ namespace MSFSBlindAssist.SimConnect
         public static CoherentPmdgEfbClient ForMd11()
             => new("TFDi_MD11_efb", "coherent-md11-efb-agent.js", "__MSFSBA_MD11_EFB", side: null);
 
+        /// <summary>
+        /// The iniBuilds Global 6000 EFBs. Each side is its own view ("INI_G6000_EFB_1" the
+        /// captain's, "_2" the first officer's), so the title alone picks the side: no side probe.
+        /// </summary>
+        public static CoherentPmdgEfbClient ForGlobal6000(bool firstOfficer)
+            => new("INI_G6000_EFB_" + (firstOfficer ? "2" : "1"), "coherent-g6000-efb-agent.js",
+                   "__MSFSBA_G6000_EFB", side: null);
+
+        /// <summary>For tests: the view title this client resolves, and its agent script.</summary>
+        internal string TitleNeedle => _titleNeedle;
+        internal string AgentFile => _agentFile;
+
         public void Start()
         {
             if (_cts != null)

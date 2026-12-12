@@ -191,6 +191,11 @@ public partial class MainForm : Form
     private CoherentPmdgEfbClient? coherentMd11Efb;
     private Forms.FBWA380.FbwEfbForm? md11EfbForm;
 
+    // iniBuilds Global 6000 EFBs — the same shared window, one client and form per side
+    // (index 0 the captain's view INI_G6000_EFB_1, index 1 the first officer's _2).
+    private readonly CoherentPmdgEfbClient?[] coherentGlobal6000Efb = new CoherentPmdgEfbClient?[2];
+    private readonly Forms.FBWA380.FbwEfbForm?[] global6000EfbForm = new Forms.FBWA380.FbwEfbForm?[2];
+
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
     // them individually is not a nicety here.
     private Forms.MD11.Md11MonitorManagerForm? md11MonitorManagerForm;
@@ -1466,6 +1471,7 @@ public partial class MainForm : Form
         if (global6000MonitorManagerForm != null && !global6000MonitorManagerForm.IsDisposed) global6000MonitorManagerForm.Dispose();
         global6000MonitorManagerForm = null;
         coherentMd11Efb?.Dispose();
+        DisposeGlobal6000Efbs();
 
         // Clean up 787 forms + the IRS / CAS Coherent clients
         hs787FMCForm?.Dispose();

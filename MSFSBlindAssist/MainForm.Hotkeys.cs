@@ -283,7 +283,7 @@ public partial class MainForm
                 }
                 else if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
                 {
-                    announcer.AnnounceImmediate("Global EFB not available yet.");
+                    ShowGlobal6000EfbDialog(firstOfficer: false);
                 }
                 else if (currentAircraft?.AircraftCode == "IFLY_737MAX8")
                 {
@@ -308,6 +308,8 @@ public partial class MainForm
             case HotkeyAction.ShowPMDGEFBFirstOfficer:
                 if (currentAircraft is IPMDGAircraft pmdgEfbFo && pmdgEfbFo.HasEFBSupport)
                     ShowPmdgCoherentEfbDialog(firstOfficer: true);
+                else if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
+                    ShowGlobal6000EfbDialog(firstOfficer: true);
                 break;
             case HotkeyAction.ShowRMP:
                 if (currentAircraft is FlyByWireA380Definition)
