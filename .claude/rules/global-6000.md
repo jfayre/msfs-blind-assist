@@ -5,6 +5,8 @@ paths:
   - "MSFSBlindAssist/Forms/Global6000/**"
   - "MSFSBlindAssist/MainForm.Global6000.cs"
   - "tests/MSFSBlindAssist.Tests/Global6000/**"
+  - "MSFSBlindAssist/Resources/coherent-g6000-efb-agent.js"
+  - "tools/g6000-efb-test/**"
 ---
 # iniBuilds Global 6000 rules
 
