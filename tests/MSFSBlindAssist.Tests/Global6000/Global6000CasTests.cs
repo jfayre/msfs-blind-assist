@@ -34,4 +34,24 @@ public sealed class Global6000CasTests
     [Fact]
     public void MuteKeys_AreOnePerLevel()
         => Assert.Equal(4, Enum.GetValues<Global6000CasLevel>().Select(Global6000Cas.MuteKeyFor).Distinct().Count());
+
+    // An interrupting announcement cuts off the one before it: only the first warning of a list may
+    // interrupt, or two warnings posting together leave the pilot hearing only the last.
+    [Fact]
+    public void Speech_OnlyTheFirstWarningInterrupts()
+    {
+        var spoken = new[]
+        {
+            Global6000Cas.From("cas-power_plant-warning-r-eng-fire", 0),
+            Global6000Cas.From("cas-power_plant-warning-l-eng-fire", 0),
+            Global6000Cas.From("cas-hyd-caution-r-hyd-sov-fail", 1),
+        };
+        Assert.Equal(
+            [("Warning: R ENG FIRE", true), ("Warning: L ENG FIRE", false), ("Caution: R HYD SOV FAIL", false)],
+            Global6000Cas.Speech(spoken));
+    }
+
+    [Fact]
+    public void Speech_WithNoWarning_NothingInterrupts()
+        => Assert.All(Global6000Cas.Speech([Global6000Cas.From("cas-hyd-caution-r-hyd-sov-fail", 1)]), s => Assert.False(s.Immediate));
 }

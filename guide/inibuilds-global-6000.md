@@ -60,7 +60,7 @@ Use [The Monitor Manager](core-concepts.md#monitor-manager), Output Ctrl+M, to s
 
 ### Warning and Caution Messages {#g6k-cas}
 
-When a message appears on the aircraft's crew alerting display, BA reads it with its level: *"Caution: R HYD SOV FAIL"*, *"Warning: R ENG FIRE"*, *"Advisory: SPLRS STAB BIT"* or *"Status: L ENG SHUTDOWN"*. You hear it within about a second of the chime. A warning interrupts whatever BA is saying; the other messages wait their turn. Nothing is said when a message clears.
+When a message appears on the aircraft's crew alerting display, BA reads it with its level: *"Caution: R HYD SOV FAIL"*, *"Warning: R ENG FIRE"*, *"Advisory: SPLRS STAB BIT"* or *"Status: L ENG SHUTDOWN"*. You hear it within about a second of the chime. A warning interrupts whatever BA is saying, and a second warning posting with it follows straight after; the other messages wait their turn. Nothing is said when a message clears.
 
 The messages already showing when BA connects, or when you load the aircraft, are not read out; you will find them in the messages window. A message that goes away and comes back within a few seconds is not repeated.
 

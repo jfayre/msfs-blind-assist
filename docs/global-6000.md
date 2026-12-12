@@ -393,17 +393,17 @@ A slider is named by the caption before it (`h3`, `.throttle-option__label` with
 - The chime counters are `cas_warning_aural_seq` and `cas_caution_aural_seq`; the core pulses `L:alert_global_warning` and `L:alert_global_advisory_chime` on them. The fire handle gave three caution chimes as the generators dropped.
 - The uuid is `cas-<system>-<level>-<words>`. Its words, hyphens to spaces and upper-cased, are the displayed text for 678 of the core's 689 messages (42 warnings, 263 cautions, 259 advisories, 125 status). The other 11 show an arrow (← or →) or "L-R" where the uuid says l, r or both, which reads better aloud. BA ships no message table.
 
-**What the app does.** `Resources/coherent-g6000-cas-agent.js` (global `__MSFSBA_G6000_CAS`, ES5) finds the bus on the first element carrying `eventBus`, subscribes to `proline_cas_active_set` once, and `poll()` returns the latest list and a publish counter. `CoherentGlobal6000CasClient` installs it in the first usable view (G6K-7), polls every 500 ms and raises `ListReceived` when the counter moves. It speaks from the displayed list rather than the activation events, so a message the aircraft inhibits stays silent, at the cost of up to about 1.5 s after the chime.
+**What the app does.** `Resources/coherent-g6000-cas-agent.js` (global `__MSFSBA_G6000_CAS`, ES5) finds the bus on the first element carrying `eventBus`, subscribes to `proline_cas_active_set` once, and `poll()` returns the latest list, a publish counter and the subscription's id (`inst`). `CoherentGlobal6000CasClient` installs it in the first usable view (G6K-7), polls every 500 ms, raises `Reconnected` when `inst` changes and `ListReceived` when the counter moves. It speaks from the displayed list rather than the activation events, so a message the aircraft inhibits stays silent, at the cost of up to about 1.5 s after the chime.
 
 `Global6000CasTracker` (UI thread) decides what is spoken:
 
 - a message new to the list, as "Caution: R HYD SOV FAIL" (`Global6000Cas.Line`);
 - never a clearing;
-- never the first list after an install (G6K-7);
+- never the first list of a new subscription (G6K-7); a reinstall into the same window carries on, so a message that posted during a blip is still spoken;
 - never a uuid back within 5 s of leaving;
 - never a level muted in Ctrl+M.
 
-Warnings speak first with `AnnounceImmediate`, the rest queued. Past three non-warnings within 1.5 s of each other, the rest are held, and a 250 ms UI timer says "5 more messages" after 1.5 s of quiet. Output Alt+E (`HotkeyAction.ReadDisplayUpperECAM`) opens `Global6000CasForm`: the list grouped Warnings, Cautions, Advisories, Status, with counts, refreshed in place each second. The client starts on load and on a switch to the Global and is disposed on a switch away and on exit.
+Warnings speak first. Only the first warning of a list interrupts (`AnnounceImmediate`); the rest queue behind it (`Global6000Cas.Speech`), since an interrupting line cuts off the one before it. Past three non-warnings within 1.5 s of each other, the rest are held, and a 250 ms UI timer says "5 more messages" after 1.5 s of quiet. Output Alt+E (`HotkeyAction.ReadDisplayUpperECAM`) opens `Global6000CasForm`: the list grouped Warnings, Cautions, Advisories, Status, with counts, refreshed in place each second. The client starts on load and on a switch to the Global and is disposed on a switch away and on exit.
 
 **Probe.** To watch the bus again, hook `pub` on the element carrying `eventBus` in the fuel panel view, record topics matching `cas`, then restore `pub`.
 

@@ -41,6 +41,22 @@ public static class Global6000Cas
     /// <summary>"Caution: R HYD SOV FAIL".</summary>
     public static string Line(Global6000CasMessage m) => $"{m.Level}: {m.Words}";
 
+    /// <summary>Each message's line and whether it interrupts. Only the first warning interrupts: an
+    /// interrupting line cuts off the one before it, so a second warning in the same list would
+    /// silence the first. The tracker puts warnings first, so the rest queue behind it in order.</summary>
+    public static IReadOnlyList<(string Text, bool Immediate)> Speech(IReadOnlyList<Global6000CasMessage> spoken)
+    {
+        var lines = new List<(string, bool)>(spoken.Count);
+        bool interrupted = false;
+        foreach (var m in spoken)
+        {
+            bool immediate = !interrupted && m.Level == Global6000CasLevel.Warning;
+            interrupted |= immediate;
+            lines.Add((Line(m), immediate));
+        }
+        return lines;
+    }
+
     public static string MuteKeyFor(Global6000CasLevel level) => level switch
     {
         Global6000CasLevel.Warning => MuteWarnings,

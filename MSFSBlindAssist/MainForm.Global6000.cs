@@ -102,14 +102,16 @@ public partial class MainForm
         client.Start();
     }
 
-    /// <summary>Speaks each new message: a warning interrupts, the others queue. A level muted in Ctrl+M stays silent.</summary>
+    /// <summary>Speaks each new message: the first warning interrupts, the rest queue behind it
+    /// (Global6000Cas.Speech). A level muted in Ctrl+M stays silent.</summary>
     private void OnGlobal6000CasList(IReadOnlyList<(string Uuid, int Priority)> list)
     {
         var muted = Settings.SettingsManager.Current.Global6000DisabledMonitorVariablesSet;
-        foreach (var m in global6000CasTracker.Update(list, DateTime.UtcNow, level => muted.Contains(Global6000Cas.MuteKeyFor(level))))
+        var spoken = global6000CasTracker.Update(list, DateTime.UtcNow, level => muted.Contains(Global6000Cas.MuteKeyFor(level)));
+        foreach (var (text, immediate) in Global6000Cas.Speech(spoken))
         {
-            if (m.Level == Global6000CasLevel.Warning) announcer.AnnounceImmediate(Global6000Cas.Line(m));
-            else announcer.Announce(Global6000Cas.Line(m));
+            if (immediate) announcer.AnnounceImmediate(text);
+            else announcer.Announce(text);
         }
     }
 

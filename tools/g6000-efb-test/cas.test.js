@@ -75,6 +75,21 @@ test('install twice keeps one subscription', () => {
   assert.strictEqual(s.poll().seq, 1);
 });
 
+// The client starts its list over only when this id changes (G6K-7): a reinstall into the same
+// window keeps it, a fresh window (a reloaded view or flight) gets a new one.
+test('the subscription id survives a reinstall and differs in a new window', () => {
+  const s = setup(true);
+  s.install();
+  const first = s.poll().inst;
+  assert.strictEqual(typeof first, 'string');
+  assert.ok(first.length > 0);
+  s.install();
+  assert.strictEqual(s.poll().inst, first);
+  const other = setup(true);
+  other.install();
+  assert.notStrictEqual(other.poll().inst, first);
+});
+
 test('the agent is ES5', () => {
   const src = fs.readFileSync(AGENT, 'utf8');
   assert.doesNotMatch(src, /=>/);

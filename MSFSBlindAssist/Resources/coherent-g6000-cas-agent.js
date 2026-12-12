@@ -19,7 +19,9 @@
   if (!state) {
     var bus = findBus();
     if (bus) {
-      state = { seq: 0, active: null };
+      // inst names this subscription: a reinstall into the same window keeps it, so the client
+      // carries on from its last list; a fresh window gets a new one, and the client starts over (G6K-7).
+      state = { inst: new Date().getTime() + '-' + Math.floor(Math.random() * 1e9), seq: 0, active: null };
       bus.getSubscriber().on(TOPIC).handle(function (list) {
         var copy = [];
         if (list && list.length) {
@@ -42,7 +44,7 @@
     poll: function () {
       var s = window.__MSFSBA_G6000_CAS_STATE;
       if (!s) return { ok: false, error: 'no bus' };
-      return { ok: true, seq: s.seq, active: s.active };
+      return { ok: true, inst: s.inst, seq: s.seq, active: s.active };
     }
   };
 

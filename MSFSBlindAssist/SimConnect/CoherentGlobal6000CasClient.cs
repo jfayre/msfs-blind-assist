@@ -42,7 +42,8 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>Each list the aircraft publishes, raised on a background thread.</summary>
         public event Action<IReadOnlyList<(string Uuid, int Priority)>>? ListReceived;
 
-        /// <summary>Raised after each fresh install (a new socket or a reloaded view): the next list is a baseline.</summary>
+        /// <summary>Raised when the agent's subscription is new (its instance id changed: a new view, a
+        /// reloaded view or flight), before that subscription's first list: the next list is a baseline.</summary>
         public event Action? Reconnected;
 
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(4) };
@@ -54,6 +55,7 @@ namespace MSFSBlindAssist.SimConnect
         private string _agentJs = "";
         private int _msgId;
         private long _lastSeq = -1;
+        private string? _instanceId;
         private volatile bool _agentInstalled;
         private bool _disposed;
 
@@ -95,11 +97,21 @@ namespace MSFSBlindAssist.SimConnect
             }
         }
 
-        private void ProcessPoll(string raw)
+        internal void ProcessPoll(string raw)
         {
             CasPoll? p;
             try { p = JsonSerializer.Deserialize<CasPoll>(raw); } catch { return; }
             if (p == null || !p.ok) { _agentInstalled = false; return; }
+
+            // G6K-7: start over only for a new subscription (a new view, a reloaded view or flight).
+            // A reinstall that found the agent's state in place is BA's connection blinking: the list
+            // did not restart, so diffing on from the last list speaks what posted in the gap.
+            if (!string.Equals(p.inst, _instanceId, StringComparison.Ordinal))
+            {
+                _instanceId = p.inst;
+                _lastSeq = -1;
+                try { Reconnected?.Invoke(); } catch { }
+            }
             if (p.active == null || p.seq == _lastSeq) return;
             _lastSeq = p.seq;
             var list = p.active.Where(a => !string.IsNullOrEmpty(a.uuid)).Select(a => (a.uuid!, a.priority)).ToList();
@@ -107,11 +119,11 @@ namespace MSFSBlindAssist.SimConnect
             catch (Exception ex) { Log.Debug("SimConnect", $"Global 6000 CAS ListReceived: {ex.Message}"); }
         }
 
-        private void Installed()
-        {
-            _lastSeq = -1;
-            try { Reconnected?.Invoke(); } catch { }
-        }
+        internal void SocketReinstalled() => Installed();
+
+        // A (re)install alone decides nothing: whether the subscription is new is read from the
+        // agent's instance id on the next poll (ProcessPoll).
+        private void Installed() => Log.Debug("SimConnect", "Global 6000 CAS agent installed");
 
         private void DropSocket()
         {
@@ -270,6 +282,7 @@ namespace MSFSBlindAssist.SimConnect
         private sealed class CasPoll
         {
             public bool ok { get; set; }
+            public string? inst { get; set; }
             public long seq { get; set; }
             public List<CasEntry>? active { get; set; }
         }
