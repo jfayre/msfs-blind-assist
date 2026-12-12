@@ -16,9 +16,11 @@ Ctrl+2. Switch changes made in the cockpit are announced as they happen.
 The aircraft's EFB opens with Shift+T (the captain's) and Ctrl+Shift+T (the first officer's) in
 input mode; see THE EFB below.
 
+Warning, caution, advisory and status messages are read as they appear; Alt+E in output mode
+lists them all. See CAS MESSAGES below.
+
 Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the display units,
-the CAS messages, the radios and the audio panels. They need a separate add-on package that is
-still being built.
+the radios and the audio panels. They need a separate add-on package that is still being built.
 
 Writing to the aircraft needs the MobiFlight WASM module. Without it, every control says
 "Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global."
@@ -82,6 +84,7 @@ OUTPUT MODE - Press right bracket to activate
   Shift+H    Read selected heading
   Shift+S    Read selected speed
   Shift+A    Read selected altitude
+  Alt+E      CAS messages window (warnings, cautions, advisories, status)
   Ctrl+M     Background announcements (the monitor manager)
 
 Altitude:
@@ -120,3 +123,19 @@ five, then one line with the total: "34 cockpit switches changed".
 Ctrl+M opens the monitor manager: type in the search box to narrow the list, use the Show filter
 to see only the muted rows, and uncheck an item to stop it announcing. A muted switch is not
 counted in the total either. Your choices are remembered between sessions.
+
+
+CAS MESSAGES
+
+Each new message on the crew alerting display is read with its level: "Caution: R HYD SOV FAIL",
+"Warning: R ENG FIRE", "Advisory: ...", "Status: ...". A warning interrupts; the others wait their
+turn. Nothing is said when a message clears. Messages already showing when BA connects are not
+read out, and one that comes back within a few seconds is not repeated. When many appear at once
+you hear the first three, then "5 more messages"; a warning is always read.
+
+  Alt+E (output mode)  Window "Global 6000 CAS messages": every current message under Warnings,
+                       Cautions, Advisories and Status, with counts, updated while open.
+                       Arrow keys read it, Escape closes it.
+
+The last four rows of Ctrl+M silence the messages by level: CAS warnings, CAS cautions, CAS
+advisories, CAS status messages.

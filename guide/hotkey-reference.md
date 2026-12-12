@@ -558,6 +558,10 @@ Full explanations: [iniBuilds Global 6000](inibuilds-global-6000.md).
 
 Ctrl+A rounds the altitude to the nearest 100 feet.
 
+### Output keys {#hk-global6000-output}
+
+- **Output Alt+E** — The warning and caution messages window (CAS).
+
 ### General keys that differ or don't work here {#hk-global6000-differ}
 
 - **Input Shift+M** says *"Global FMS not available yet."*

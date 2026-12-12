@@ -2,7 +2,7 @@
 
 > **Read this when:** working on the iniBuilds Global 6000 (the "iniBuilds Global Jet"): its cockpit panels, switch writes, autopilot, or the measurements behind them.
 
-Status (2026-12-12): the panels project (project 1 of 3) is built: every switch in a flow-ordered panel tree, background announcements with a burst gate and a Ctrl+M list, and a Ctrl+P autopilot window, and both EFBs read and driven over the Coherent debugger (Shift+T, Ctrl+Shift+T; see [The EFB](#the-efb)). Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it. Rules: `.claude/rules/global-6000.md` (G6K), full text in [invariants/global-6000.md](invariants/global-6000.md).
+Status (2026-12-12): the panels project (project 1 of 3) is built: every switch in a flow-ordered panel tree, background announcements with a burst gate and a Ctrl+M list, and a Ctrl+P autopilot window, and both EFBs read and driven over the Coherent debugger (Shift+T, Ctrl+Shift+T; see [The EFB](#the-efb)), and the CAS messages spoken as they post, with an Output Alt+E list (see [CAS messages](#cas-messages-g6k-7)). Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it. Rules: `.claude/rules/global-6000.md` (G6K), full text in [invariants/global-6000.md](invariants/global-6000.md).
 
 ## Sources
 
@@ -48,7 +48,7 @@ An announced switch's open combo follows an outside change through `RefreshContr
 
 ### The Monitor Manager
 
-Ctrl+M (`Global6000MonitorManagerForm`) lists every panel switch and autopilot state. `UserSettings.Global6000DisabledMonitorVariables` reaches the definition's announcements through `DefAnnounceMuteSets` (the `Suppressed` wrap), and the generic gate in `MainForm.Announcers.cs` covers anything left to the generic path.
+Ctrl+M (`Global6000MonitorManagerForm`) lists every panel switch and autopilot state, then four rows, last, that mute the CAS messages by level (`Global6000Cas.MuteKeyFor`). `UserSettings.Global6000DisabledMonitorVariables` reaches the definition's announcements through `DefAnnounceMuteSets` (the `Suppressed` wrap), and the generic gate in `MainForm.Announcers.cs` covers anything left to the generic path.
 
 ### The autopilot window
 
@@ -383,11 +383,35 @@ A slider is named by the caption before it (`h3`, `.throttle-option__label` with
 
 **Tests and fixtures.** `tools/g6000-efb-test`: `npm test` runs jsdom over ten live captures in `fixtures/` (CI step "Global 6000 EFB reader"). Recapture with the aircraft loaded and the EFB on: `node capture.js EFB_1 <name> [tab label ...]`, for example `node capture.js EFB_1 ground-wb "Ground Ops" "Weight & Balance"`. Close the app's EFB window first (one socket per view). The capture copies live `value`/`checked` into the saved markup and keeps SVG text.
 
+## CAS messages (G6K-7)
+
+**Measured 2026-12-12** from the `INI_G6000_FUEL_PANEL` view, by hooking the EventBus's `pub` and pulling the right fire handle:
+
+- `proline_cas_active_set` is the displayed list, `[{uuid, priority}]`, republished about once a second.
+- `cas_activate_alert` and `cas_deactivate_alert` (`{key: {uuid}, priority}`) mark each change.
+- The priority is 0 warning, 1 caution, 2 advisory, 3 status.
+- The chime counters are `cas_warning_aural_seq` and `cas_caution_aural_seq`; the core pulses `L:alert_global_warning` and `L:alert_global_advisory_chime` on them. The fire handle gave three caution chimes as the generators dropped.
+- The uuid is `cas-<system>-<level>-<words>`. Its words, hyphens to spaces and upper-cased, are the displayed text for 678 of the core's 689 messages (42 warnings, 263 cautions, 259 advisories, 125 status). The other 11 show an arrow (← or →) or "L-R" where the uuid says l, r or both, which reads better aloud. BA ships no message table.
+
+**What the app does.** `Resources/coherent-g6000-cas-agent.js` (global `__MSFSBA_G6000_CAS`, ES5) finds the bus on the first element carrying `eventBus`, subscribes to `proline_cas_active_set` once, and `poll()` returns the latest list and a publish counter. `CoherentGlobal6000CasClient` installs it in the first usable view (G6K-7), polls every 500 ms and raises `ListReceived` when the counter moves. It speaks from the displayed list rather than the activation events, so a message the aircraft inhibits stays silent, at the cost of up to about 1.5 s after the chime.
+
+`Global6000CasTracker` (UI thread) decides what is spoken:
+
+- a message new to the list, as "Caution: R HYD SOV FAIL" (`Global6000Cas.Line`);
+- never a clearing;
+- never the first list after an install (G6K-7);
+- never a uuid back within 5 s of leaving;
+- never a level muted in Ctrl+M.
+
+Warnings speak first with `AnnounceImmediate`, the rest queued. Past three non-warnings within 1.5 s of each other, the rest are held, and a 250 ms UI timer says "5 more messages" after 1.5 s of quiet. Output Alt+E (`HotkeyAction.ReadDisplayUpperECAM`) opens `Global6000CasForm`: the list grouped Warnings, Cautions, Advisories, Status, with counts, refreshed in place each second. The client starts on load and on a switch to the Global and is disposed on a switch away and on exit.
+
+**Probe.** To watch the bus again, hook `pub` on the element carrying `eventBus` in the fuel panel view, record topics matching `cas`, then restore `pub`.
+
 ## Waiting for the MFD project
 
 Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet.":
 - The MKP, CCP, EMS and ACP keys and knobs, and the CTP's tune knobs, keys and menus: radios, transponder and audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
-- CAS messages, EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
+- EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
@@ -422,7 +446,7 @@ Project 2's Community package, over the aircraft's EventBus, brings these; until
 
 ## Rules this doc backs
 
-G6K-1 to G6K-6 are in `.claude/rules/global-6000.md`; the measurements behind the others:
+G6K-1 to G6K-7 are in `.claude/rules/global-6000.md`; the measurements behind the others:
 
 - **The write is the pair** `<v> (>L:X) (>H:X)`, invariant-formatted, one control per calculator call.
 - **The stock electrical simvars don't report the Global:** read `INI_AC_POWER_AVAILABLE` and the `INI_*` bus vars.

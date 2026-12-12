@@ -58,6 +58,24 @@ When many switches change at once, for example when you set a panel state from t
 
 Use [The Monitor Manager](core-concepts.md#monitor-manager), Output Ctrl+M, to silence any of these. A switch you silence is not counted in the total either.
 
+### Warning and Caution Messages {#g6k-cas}
+
+When a message appears on the aircraft's crew alerting display, BA reads it with its level: *"Caution: R HYD SOV FAIL"*, *"Warning: R ENG FIRE"*, *"Advisory: SPLRS STAB BIT"* or *"Status: L ENG SHUTDOWN"*. You hear it within about a second of the chime. A warning interrupts whatever BA is saying; the other messages wait their turn. Nothing is said when a message clears.
+
+The messages already showing when BA connects, or when you load the aircraft, are not read out; you will find them in the messages window. A message that goes away and comes back within a few seconds is not repeated.
+
+When many messages appear together, for example as an engine shuts down, you hear the first three, then one line with the rest: *"5 more messages"*. A warning is always read, even in the middle of these.
+
+Press **Output Alt+E** for the messages window, titled **Global 6000 CAS messages**. It lists every current message under **Warnings**, **Cautions**, **Advisories** and **Status**, each with a count, and updates while it is open. Read it with the arrow keys; Escape closes it.
+
+The last four rows of the Monitor Manager, Output Ctrl+M, silence the messages by level: **CAS warnings**, **CAS cautions**, **CAS advisories** and **CAS status messages**. A silenced message still shows in the messages window, and is not counted in *"more messages"*.
+
+<div class="callout note" role="note" markdown="1">
+
+**Note:** The words come from the aircraft's own name for each message, so a few read a little differently from the screen: where the display shows an arrow for a side, BA says *"L"* or *"R"*.
+
+</div>
+
 ## The Autopilot Window {#g6k-autopilot}
 
 Press Input Ctrl+P. The window opens on the lateral modes. From the top:
@@ -108,13 +126,14 @@ The Global uses the general hotkeys, with these:
 - **Input Ctrl+J**: the autothrottle, through the thrust lever button.
 - **Input Shift+T** and **Input Ctrl+Shift+T**: the Captain's and the First Officer's EFB.
 - **Output Shift+H, Shift+S, Shift+A**: the selected heading, speed and altitude.
+- **Output Alt+E**: the warning and caution messages window.
 
 ## What Does Not Work Yet {#g6k-gaps}
 
 These need a separate add-on package for the Global, which is still being built:
 
 - **The FMS.** Input Shift+M says *"Global FMS not available yet."*
-- **The displays**: the PFD, the CAS messages, the synoptic pages and the engine display.
+- **The displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
 - **The radios, the transponder, the audio panels and the tuning panel menus.**
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.
 
