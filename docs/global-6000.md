@@ -2,7 +2,7 @@
 
 > **Read this when:** working on the iniBuilds Global 6000 (the "iniBuilds Global Jet"): its cockpit panels, switch writes, autopilot, or the measurements behind them.
 
-Status (2026-12-12): the panels project (project 1 of 3) is built: every switch in a flow-ordered panel tree, background announcements with a burst gate and a Ctrl+M list, and a Ctrl+P autopilot window. Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it. Rules: `.claude/rules/global-6000.md` (G6K), full text in [invariants/global-6000.md](invariants/global-6000.md).
+Status (2026-12-12): the panels project (project 1 of 3) is built: every switch in a flow-ordered panel tree, background announcements with a burst gate and a Ctrl+M list, and a Ctrl+P autopilot window, and both EFBs read and driven over the Coherent debugger (Shift+T, Ctrl+Shift+T; see [The EFB](#the-efb)). Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it. Rules: `.claude/rules/global-6000.md` (G6K), full text in [invariants/global-6000.md](invariants/global-6000.md).
 
 ## Sources
 
@@ -355,12 +355,40 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 | | `SWITCH_STAB_CH2` | Stabilizer Trim Channel 2 | CP | as 1 | none | untested | owner check |
 | Crew Area (end of section) | `KNOB_DATA_UPLOAD` | Data Upload (added) | physical | positions 1-3 | none | untested | owner check |
 
+## The EFB
+
+**Transport.** Each EFB is its own Coherent view: "VCockpit13 - INI_G6000_EFB_1" (the captain's) and "INI_G6000_EFB_2" (the first officer's). `CoherentPmdgEfbClient.ForGlobal6000(firstOfficer)` resolves the view by that title, injects `Resources/coherent-g6000-efb-agent.js` (global `__MSFSBA_G6000_EFB`, ES5 for Coherent's Chromium 49) and feeds the shared `FbwEfbForm`, one client and window per side (`MainForm.Global6000.cs`). The reader has the MD-11 reader's contract: `scrape()`, `clickElement(idx)`, `setValue(idx, text)`. Coherent allows one inspector socket per view (DBG-9), so the debugger cannot be attached to a side while its window is open.
+
+**The page.** A DOM web app under `<ini-efb-global>`. Every page stays mounted and the inactive ones are hidden, so the reader walks only what is visible. Ground Ops, Settings and SysView reopen on the last tab used. React sets `value` and `checked` as properties, so the reader reads them live.
+
+**What the reader recognises** (`A.BLOCKS`, first match owns its subtree):
+
+| Block | Markup | Read as |
+|---|---|---|
+| switch | `.switch-button` (label, hidden checkbox, track) | check box named by its label; pressed through `.switch-button__track` |
+| toggle | `button.toggle-btn`, state = `active` class | "AC GPU: off", `key` `toggle:<name>`, `announceChange` |
+| tab | `.tab-item`, `.tab-btn`, `.cabin-scene`, `button.btn-secondary-variant`, `.multi-options__opt`, the weather card's `.wx-icao` | tab, " (selected)" when active |
+| icon button | by class: pushback `btn-left/stop/right/down`, `btn--back`, `btn--hamburger`, `btn-trigger` (notifications), chart zoom/follow/theme | "Pushback left", "Back", "Menu", ... |
+| maintenance header | `.maintenance-card__header` | heading "Engine Oil: Normal" (title + the visible status button) |
+| W&B row | `.section-row` | edit field "Fuel planned (max 20456 kg)", `key` `field:<name>`; the read-only Loaded column as a line |
+| drop-down | `.dropdown-field` | select with the hidden list's options; set = open the trigger, press the option |
+| value group | a small control-free group holding a value | one line, name first: "Tire Wear: 0 %"; pairs side by side split, pairs under one caption join; never inside SVG |
+| system diagram | `svg.sv-diagram` (SysView) | tanks, readout pairs, pumps "CTR 1 pump", engines "ENGINE 1: FF 0 PPH", enclosure labels as headings; the colour legend is left out |
+
+A slider is named by the caption before it (`h3`, `.throttle-option__label` without its value); a slider or text field with no name of its own is left out rather than named after a neighbour. Text comes from the DOM, never `innerText`, which applies the stylesheet's uppercase. The bottom bar (`.efb-settings-menu`) is read last under a synthetic "EFB controls" heading. An open `.popup`, `.popup-overlay`, mount adjuster or pause overlay is read first as one assertive alert ("title: message"), then its buttons. The page name comes from the visible `.page` element's class.
+
+**Pressing.** The pointer sequence then `el.click()`, once (MD11-13). A text field takes the native value setter, `input`, `change`, Enter, `blur` and `focusout`, with the text exactly as typed. A disabled control (attribute or `disabled` class), a read-only field and a stale index are refused.
+
+**Not read yet.** SysView pump, valve and line states are colour only; the Elec, Pneumatic and Hydraulic pages read their SVG text piece by piece (no fixture yet).
+
+**Tests and fixtures.** `tools/g6000-efb-test`: `npm test` runs jsdom over ten live captures in `fixtures/` (CI step "Global 6000 EFB reader"). Recapture with the aircraft loaded and the EFB on: `node capture.js EFB_1 <name> [tab label ...]`, for example `node capture.js EFB_1 ground-wb "Ground Ops" "Weight & Balance"`. Close the app's EFB window first (one socket per view). The capture copies live `value`/`checked` into the saved markup and keeps SVG text.
+
 ## Waiting for the MFD project
 
-Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet." and the EFB key "Global EFB not available yet.":
+Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet.":
 - The MKP, CCP, EMS and ACP keys and knobs, and the CTP's tune knobs, keys and menus: radios, transponder and audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
 - CAS messages, EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
-- Cosmetic controls: yoke visibility, visors and window shades, map lights, EFB mounts and brightness.
+- Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
 

@@ -438,6 +438,7 @@ The tablet you get depends on the aircraft:
 | TFDi MD-11 | Input Shift+T | MD-11 EFB |
 | Fenix A320 | Input Shift+T | Fenix EFB |
 | iFly 737 MAX8 | Input Shift+T | iFly 737 EFB |
+| iniBuilds Global 6000 | Input Shift+T, or Input Ctrl+Shift+T for the First Officer's EFB | Global 6000 EFB, Captain, or Global 6000 EFB, First Officer |
 | HorizonSim 787-9 | none | BA says *"787 E F B not available."* |
 
 </div>
@@ -452,7 +453,7 @@ The aircraft must be loaded and its tablet working; nothing needs installing in 
 
 ### The flyPad, PMDG and MD-11 tablets {#the-flypad-pmdg-and-md-11-tablets}
 
-The FlyByWire flyPad, the PMDG tablet and the MD-11 EFB all open in the same kind of window. BA reads the live tablet page and shows it as a simple web page inside the window, so your screen reader treats it exactly like a web page in your browser.
+The FlyByWire flyPad, the PMDG tablet, the MD-11 EFB and the Global 6000 EFB all open in the same kind of window. BA reads the live tablet page and shows it as a simple web page inside the window, so your screen reader treats it exactly like a web page in your browser.
 
 At the top of the window are two status lines: the connection status (for example *"flyPad connected (42 elements)"*) and the current page (*"Page: Ground"*). Below them is the page itself.
 

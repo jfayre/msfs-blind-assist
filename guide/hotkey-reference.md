@@ -553,13 +553,14 @@ Full explanations: [iniBuilds Global 6000](inibuilds-global-6000.md).
 - **Input Shift+A** — Autopilot on or off.
 - **Input Shift+P** — Approach mode.
 - **Input Ctrl+J** — The autothrottle, through the thrust lever button.
+- **Input Shift+T** — Captain's EFB.
+- **Input Ctrl+Shift+T** — First Officer's EFB.
 
 Ctrl+A rounds the altitude to the nearest 100 feet.
 
 ### General keys that differ or don't work here {#hk-global6000-differ}
 
 - **Input Shift+M** says *"Global FMS not available yet."*
-- **Input Shift+T**, the EFB, says *"Global EFB not available yet."*
 - **Output Shift+C** has no First Officer for this aircraft.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">

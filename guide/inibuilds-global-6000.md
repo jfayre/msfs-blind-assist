@@ -16,12 +16,13 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 - [How the Panels Are Organised](#g6k-panels)
 - [What You Will Hear](#g6k-announcements)
 - [The Autopilot Window](#g6k-autopilot)
+- [The EFB](#g6k-efb)
 - [Hotkeys](#g6k-hotkeys)
 - [What Does Not Work Yet](#g6k-gaps)
 
 </nav>
 
-This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: this first stage gives you every cockpit switch, background announcements and an autopilot window. The flight management system, the displays and the radios come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
+This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: this first stage gives you every cockpit switch, background announcements, an autopilot window and the aircraft's EFB. The flight management system, the displays and the radios come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
 
 ## Before You Fly {#g6k-before}
 
@@ -76,6 +77,28 @@ Then come the flight control panel buttons, in the panel's own left-to-right ord
 
 The altitude you type is rounded to the nearest 100 feet. Escape closes the window.
 
+## The EFB {#g6k-efb}
+
+**Input Shift+T** opens the Captain's EFB and **Input Ctrl+Shift+T** the First Officer's, in windows titled **Global 6000 EFB, Captain** and **Global 6000 EFB, First Officer**. They work like the other EFB windows described in [Aircraft EFBs](planning-your-flight.md#aircraft-efb): browse mode to read, Enter to press, F5 to re-read. Nothing needs installing in your Community folder.
+
+The window shows whichever page is open on the EFB and announces the page as it changes: Dashboard, Flight Ops, Ground Ops, SysView, Throttle Calibration, Settings or Charts. Move between them with the dashboard's own buttons, and with **Back** and **Menu** at the top of every page. Every page ends with the same group, under the heading **EFB controls**: brightness, EFB Power, Turnaround, Adjust EFB mount, Settings, time acceleration and the **Panel States** buttons (Cold and Dark, Ready for Takeoff, On APU, On GPU).
+
+What you will find:
+
+- **Ground Ops, Ground Services**: the doors, the GPUs, the batteries, the covers, the chocks and the RAT. Each button says its state, for example *"AC GPU: off"*, and when you press it BA says the new state. The pushback buttons are named *"Pushback left"*, *"Pushback stop"*, *"Pushback right"* and *"Pushback straight back"*.
+- **Ground Ops, Weight & Balance**: one edit field for each planned value, named with its row and its maximum, for example *"Fuel planned (max 20456 kg)"*. Type the value and press Enter. The loaded values beside them are read as plain lines, such as *"Fuel loaded: 6133 kg"*, because the EFB does not let you type in them. Then **Load Aircraft** loads what you planned.
+- **Ground Ops, Maintenance**: each card is a heading with its status, for example *"Engine Oil: Normal"*, followed by its readings and its buttons.
+- **SysView**: the fuel system page as text: the tank quantities, the transfer and crossfeed selections, the pumps and valves by name, and each engine's fuel flow.
+- **Settings**: the switches are check boxes and the choices are drop-down lists you can change.
+
+When you press a Panel State, the EFB asks you to confirm. BA reads the question out, and the **Cancel** and **Confirm** buttons come first on the page. The switches the preset moves are then summed up as described in [What You Will Hear](#g6k-announcements).
+
+<div class="callout note" role="note" markdown="1">
+
+**Note:** SysView shows whether a pump runs or a valve is open only by colour, so BA cannot tell you yet. The other SysView pages (electrical, pneumatic and hydraulic) are read as plain text for now.
+
+</div>
+
 ## Hotkeys {#g6k-hotkeys}
 
 The Global uses the general hotkeys, with these:
@@ -83,6 +106,7 @@ The Global uses the general hotkeys, with these:
 - **Input Shift+A**: autopilot on or off.
 - **Input Shift+P**: approach mode.
 - **Input Ctrl+J**: the autothrottle, through the thrust lever button.
+- **Input Shift+T** and **Input Ctrl+Shift+T**: the Captain's and the First Officer's EFB.
 - **Output Shift+H, Shift+S, Shift+A**: the selected heading, speed and altitude.
 
 ## What Does Not Work Yet {#g6k-gaps}
@@ -90,7 +114,6 @@ The Global uses the general hotkeys, with these:
 These need a separate add-on package for the Global, which is still being built:
 
 - **The FMS.** Input Shift+M says *"Global FMS not available yet."*
-- **The EFB.** Input Shift+T says *"Global EFB not available yet."*
 - **The displays**: the PFD, the CAS messages, the synoptic pages and the engine display.
 - **The radios, the transponder, the audio panels and the tuning panel menus.**
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.

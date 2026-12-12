@@ -189,6 +189,7 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [How the Panels Are Organised](inibuilds-global-6000.md#g6k-panels)
    - [What You Will Hear](inibuilds-global-6000.md#g6k-announcements)
    - [The Autopilot Window](inibuilds-global-6000.md#g6k-autopilot)
+   - [The EFB](inibuilds-global-6000.md#g6k-efb)
    - [Hotkeys](inibuilds-global-6000.md#g6k-hotkeys)
    - [What Does Not Work Yet](inibuilds-global-6000.md#g6k-gaps)
 

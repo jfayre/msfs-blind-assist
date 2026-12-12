@@ -13,9 +13,12 @@ Every cockpit switch is in the panel tree, in the order the Normal Procedures fl
 Overhead, Glareshield, Main Panel and Pedestal. Pick a section with Ctrl+1 and a panel with
 Ctrl+2. Switch changes made in the cockpit are announced as they happen.
 
-Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the EFB (Shift+T says
-"Global EFB not available yet."), the display units, the CAS messages, the radios and the audio panels.
-They need a separate add-on package that is still being built.
+The aircraft's EFB opens with Shift+T (the captain's) and Ctrl+Shift+T (the first officer's) in
+input mode; see THE EFB below.
+
+Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the display units,
+the CAS messages, the radios and the audio panels. They need a separate add-on package that is
+still being built.
 
 Writing to the aircraft needs the MobiFlight WASM module. Without it, every control says
 "Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global."
@@ -50,6 +53,28 @@ Input mode (press left bracket first):
   Shift+A    Autopilot on or off
   Shift+P    Approach mode
   Ctrl+J     Autothrottle (the thrust lever button)
+
+
+THE EFB - Press Shift+T or Ctrl+Shift+T in input mode
+
+  Shift+T       Captain's EFB (window "Global 6000 EFB, Captain")
+  Ctrl+Shift+T  First officer's EFB (window "Global 6000 EFB, First Officer")
+
+The window shows the page open on the EFB and says its name when it changes: Dashboard, Flight
+Ops, Ground Ops, SysView, Throttle Calibration, Settings, Charts. Read it in browse mode, press
+Enter on a button, type in an edit field and press Enter. F5 re-reads, F6 says the status.
+
+Every page ends with "EFB controls": brightness, EFB Power, Turnaround, Adjust EFB mount,
+Settings, time acceleration and the Panel States (Cold and Dark, Ready for Takeoff, On APU,
+On GPU). A panel state asks for confirmation: the question is read out, and Cancel and Confirm
+come first on the page.
+
+  Ground Services    Doors, GPUs, batteries, covers, chocks, RAT: "AC GPU: off"; the new state
+                     is said after a press. Pushback left, stop, right and straight back.
+  Weight & Balance   "Fuel planned (max 20456 kg)" and the other planned fields; the loaded
+                     values are read as lines. Load Aircraft applies the plan.
+  Maintenance        Each card is a heading with its status ("Engine Oil: Normal").
+  SysView            The fuel page as text. Pump and valve states are colour only, not read yet.
 
 
 OUTPUT MODE - Press right bracket to activate
