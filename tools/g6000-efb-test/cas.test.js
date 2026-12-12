@@ -1,0 +1,73 @@
+'use strict';
+// The Global's CAS agent (MSFSBlindAssist/Resources/coherent-g6000-cas-agent.js) against a fake
+// WT EventBus: it finds the bus on the first element carrying `eventBus` (as measured live on the
+// FUEL_PANEL view, 2026-12-12), subscribes to proline_cas_active_set once, and poll() returns the
+// latest list with a counter that steps once per publish.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const AGENT = path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-g6000-cas-agent.js');
+const TOPIC = 'proline_cas_active_set';
+
+function setup(withBus) {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="a"></div><div id="b"></div></body></html>', { runScripts: 'outside-only' });
+  const handlers = [];
+  if (withBus) {
+    dom.window.document.getElementById('b').eventBus = {
+      getSubscriber() {
+        return { on(topic) { return { handle(fn) { handlers.push([topic, fn]); return { destroy() {} }; } }; } };
+      }
+    };
+  }
+  const src = fs.readFileSync(AGENT, 'utf8');
+  return {
+    install: () => String(dom.window.eval(src)),
+    poll: () => dom.window.eval('window.__MSFSBA_G6000_CAS.poll()'),
+    publish: list => handlers.filter(h => h[0] === TOPIC).forEach(h => h[1](list)),
+    handlers
+  };
+}
+
+test('no bus reports it', () => {
+  const s = setup(false);
+  assert.match(s.install(), /MSFSBA_G6000_CAS_NO_BUS/);
+  assert.strictEqual(s.poll().ok, false);
+});
+
+test('poll before any publish', () => {
+  const s = setup(true);
+  assert.match(s.install(), /MSFSBA_G6000_CAS_INSTALLED/);
+  const p = s.poll();
+  assert.strictEqual(p.ok, true);
+  assert.strictEqual(p.seq, 0);
+  assert.strictEqual(p.active, null);
+});
+
+test('a publish is read', () => {
+  const s = setup(true);
+  s.install();
+  s.publish([{ uuid: 'cas-hyd-caution-r-hyd-sov-fail', priority: 1 }]);
+  const p = s.poll();
+  assert.strictEqual(p.seq, 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(p.active)), [{ uuid: 'cas-hyd-caution-r-hyd-sov-fail', priority: 1 }]);
+});
+
+test('install twice keeps one subscription', () => {
+  const s = setup(true);
+  s.install();
+  s.install();
+  s.publish([]);
+  assert.strictEqual(s.handlers.length, 1);
+  assert.strictEqual(s.poll().seq, 1);
+});
+
+test('the agent is ES5', () => {
+  const src = fs.readFileSync(AGENT, 'utf8');
+  assert.doesNotMatch(src, /=>/);
+  assert.doesNotMatch(src, /`/);
+  assert.doesNotMatch(src, /\blet\b/);
+  assert.doesNotMatch(src, /\bconst\b/);
+});
