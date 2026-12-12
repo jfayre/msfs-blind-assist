@@ -87,6 +87,14 @@ const STAMP = '(function(){' + VISIBLE +
   // the reader reads: a COPY drops every SVG shape and keeps the SVG's text, which SysView's
   // system pages are drawn in.
   'var copy=root.cloneNode(true);' +
+  // React sets a field's value and a switch's checked state as PROPERTIES, which outerHTML never
+  // shows: write them into the COPY's attributes (never the live page's), where jsdom reads them.
+  'var liveIn=root.querySelectorAll("input,textarea,select"),copyIn=copy.querySelectorAll("input,textarea,select");' +
+  'for(var q=0;q<liveIn.length&&q<copyIn.length;q++){var li=liveIn[q],ci=copyIn[q];' +
+  'if(li.type==="checkbox"||li.type==="radio"){if(li.checked)ci.setAttribute("checked","");else ci.removeAttribute("checked");}' +
+  'else if(li.tagName==="TEXTAREA"){ci.textContent=li.value;}' +
+  'else if(li.tagName==="SELECT"){for(var o=0;o<ci.options.length;o++){if(o===li.selectedIndex)ci.options[o].setAttribute("selected","");else ci.options[o].removeAttribute("selected");}}' +
+  'else ci.setAttribute("value",li.value);}' +
   'var shapes=copy.querySelectorAll("svg path,svg polygon,svg polyline,svg circle,svg ellipse,svg line,svg rect,svg use,svg image,svg defs,svg clipPath,svg mask,svg linearGradient,svg radialGradient,svg filter,svg pattern");' +
   'for(var s=0;s<shapes.length;s++){if(shapes[s].parentNode)shapes[s].parentNode.removeChild(shapes[s]);}' +
   'var html=copy.outerHTML;' +

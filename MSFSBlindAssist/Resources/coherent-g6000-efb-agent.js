@@ -108,6 +108,127 @@
     return false;
   };
 
+  // A control's own name, its parts joined: the EFB builds a button from several spans ("Call crew"
+  // + "Chime the cabin"), and innerText runs inline spans together ("Call crewChime the cabin").
+  A.partsText = function (el) {
+    var parts = [];
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      if (A.isHidden(c)) continue;
+      var t = A.txt(c);
+      if (t) parts.push(t);
+    }
+    var own = A.ownText(el);
+    if (own) parts.unshift(own);
+    return parts.length > 1 ? parts.join(', ') : A.txt(el);
+  };
+
+  // Buttons drawn as icons, named by their class. A pushback button is named by its class even
+  // when it has text ("STOP"), so the four read as one group.
+  A.ICON_NAMES = [
+    ['btn-left', 'Pushback left'], ['btn-stop', 'Pushback stop'], ['btn-right', 'Pushback right'],
+    ['btn-down', 'Pushback straight back'], ['btn--back', 'Back'], ['btn--hamburger', 'Menu'],
+    ['btn-trigger', 'Notifications'], ['btn-zoom-in', 'Zoom in'], ['btn-zoom-out', 'Zoom out'],
+    ['btn-follow-plane', 'Follow aircraft'], ['btn-dark-theme', 'Dark theme']
+  ];
+  A.iconName = function (el) {
+    for (var i = 0; i < A.ICON_NAMES.length; i++) if (A.hasClass(el, A.ICON_NAMES[i][0])) return A.ICON_NAMES[i][1];
+    return '';
+  };
+
+  // A button with no text and no known icon: its most specific "btn-..." class, in words, so it
+  // is never an unnamed "button" ("btn-clear-all" -> "Clear all").
+  A.GENERIC_BTN = { 'btn-primary': 1, 'btn-secondary': 1, 'btn-square-1': 1, 'btn--nostyle': 1, 'btn-action': 1 };
+  A.classDerivedName = function (el) {
+    var cls = (el.getAttribute('class') || '').split(/\s+/);
+    for (var i = cls.length - 1; i >= 0; i--) {
+      var c = cls[i];
+      if (!/^btn-{1,2}[a-z]/.test(c) || A.GENERIC_BTN[c] || /^btn--gradient/.test(c)) continue;
+      var w = c.replace(/^btn-+/, '').replace(/-/g, ' ');
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }
+    return '';
+  };
+
+  // The label element a slider is named by: its row's caption just before it (a setting-item's
+  // <h3>, a throttle option's label). Claimed, so the caption is not read again on its own.
+  A.CLAIM = 'data-g6k-efb-label';
+  A.rangeLabelEl = function (input) {
+    for (var p = input.previousElementSibling; p; p = p.previousElementSibling) {
+      if (!A.isHidden(p) && A.txt(p)) return p;
+    }
+    return null;
+  };
+  // "Global Deadzone 5%" -> "Global Deadzone": the value is the slider's own, read as its value.
+  A.stripValue = function (s) { return s.replace(/\s+-?[0-9][0-9.,]*\s*%?$/, ''); };
+  A.markClaims = function (root) {
+    var old = root.querySelectorAll('[' + A.CLAIM + ']');
+    for (var i = 0; i < old.length; i++) old[i].removeAttribute(A.CLAIM);
+    var ranges = root.querySelectorAll('input[type=range]');
+    for (var r = 0; r < ranges.length; r++) {
+      var l = A.rangeLabelEl(ranges[r]);
+      if (l) l.setAttribute(A.CLAIM, '1');
+    }
+  };
+
+  A.isTab = function (el) {
+    return A.hasClass(el, 'tab-item') || A.hasClass(el, 'tab-btn') || A.hasClass(el, 'cabin-scene') ||
+           A.hasClass(el, 'multi-options__opt') ||
+           (el.tagName === 'BUTTON' && A.hasClass(el, 'btn-secondary-variant'));
+  };
+  A.tabName = function (el) {
+    var part = el.querySelector('.tab-item__label, .cabin-scene__label, .multi-options__opt-label');
+    return A.txt(part || el);
+  };
+  A.tabSelected = function (el) {
+    if (A.hasClass(el, 'multi-options__opt')) {
+      var l = el.querySelector('.multi-options__opt-label');
+      return !!l && A.hasClass(l, 'active');
+    }
+    return A.hasClass(el, 'active');
+  };
+
+  // An on/off switch: <div.switch-button><label/><input type=checkbox/><div.__track/></div>.
+  // Its input is visually hidden, so the generic walk never reaches it. The switch itself is
+  // stamped: a press goes to its track (Task 5).
+  A.block('switch',
+    function (el) { return A.hasClass(el, 'switch-button'); },
+    function (el, els) {
+      var lab = el.querySelector('.switch-button__label');
+      var inp = el.querySelector('input[type=checkbox]');
+      if (!inp) return;
+      els.push(A.el(el, { controlType: 'checkbox', text: lab ? A.txt(lab) : A.classDerivedName(el),
+        value: inp.checked ? 'true' : 'false', disabled: !!inp.disabled }));
+    });
+
+  // A toggle button (Ground Services): its state is only its highlight, the "active" class. Its
+  // label holds that state, so it carries a stable key and asks the shell to speak the change.
+  A.block('toggle',
+    function (el) { return el.tagName === 'BUTTON' && A.hasClass(el, 'toggle-btn'); },
+    function (el, els) {
+      var name = A.txt(el);
+      els.push(A.el(el, { kind: 'button', clickable: true, disabled: !!el.disabled,
+        text: name + ': ' + (A.hasClass(el, 'active') ? 'on' : 'off'),
+        key: 'toggle:' + name, announceChange: true }));
+    });
+
+  // Tabs and one-of-several choices (page tabs, chart tabs, cabin scenes, time acceleration,
+  // throttle options). " (selected)" marks the active one; the shell strips it when keying.
+  A.block('tab',
+    function (el) { return A.isTab(el); },
+    function (el, els) {
+      var name = A.tabName(el);
+      if (!name) return;
+      els.push(A.el(el, { kind: 'tab', clickable: true, disabled: !!el.disabled,
+        text: name + (A.tabSelected(el) ? ' (selected)' : '') }));
+    });
+
+  A.block('icon button',
+    function (el) { return el.tagName === 'BUTTON' && !!A.iconName(el); },
+    function (el, els) {
+      els.push(A.el(el, { kind: 'button', clickable: true, disabled: !!el.disabled, text: A.iconName(el) }));
+    });
+
   // ---------------------------------------------------------------------------------
   // generic rules
   // ---------------------------------------------------------------------------------
@@ -132,7 +253,8 @@
       var type = (el.getAttribute('type') || 'text').toLowerCase();
       if (type === 'checkbox') return A.el(el, { controlType: 'checkbox', value: el.checked ? 'true' : 'false', disabled: !!el.disabled });
       if (type === 'range') {
-        return A.el(el, { controlType: 'range', value: String(el.value),
+        var rl = A.rangeLabelEl(el);
+        return A.el(el, { controlType: 'range', value: String(el.value), text: rl ? A.stripValue(A.txt(rl)) : '',
           min: Number(el.getAttribute('min') || 0), max: Number(el.getAttribute('max') || 100),
           step: Number(el.getAttribute('step') || 1), disabled: !!el.disabled });
       }
@@ -146,7 +268,7 @@
       return A.el(el, { controlType: 'select', value: sel, options: opts, disabled: !!el.disabled });
     }
     if (t === 'A') return A.el(el, { kind: 'link', text: A.txt(el), clickable: true });
-    return A.el(el, { kind: 'button', text: A.txt(el), clickable: true, disabled: !!el.disabled });
+    return A.el(el, { kind: 'button', text: A.partsText(el) || A.classDerivedName(el), clickable: true, disabled: !!el.disabled });
   };
 
   A.collect = function () {
@@ -157,6 +279,7 @@
     // that collides with a live one, so drop every old stamp first.
     var stale = A.root().querySelectorAll('[' + A.ATTR + ']');
     for (var s = 0; s < stale.length; s++) stale[s].removeAttribute(A.ATTR);
+    A.markClaims(A.root());
 
     function walkBody(el) {
       if (A.runBlocks(el, els)) return;
@@ -165,6 +288,8 @@
         if (c.text || c.value || c.controlType) els.push(c);
         return;                                     // never descend into a control
       }
+      // A caption a control already speaks as its name is not read again on its own.
+      if (el.hasAttribute(A.CLAIM)) return;
       var lvl = A.headingLevel(el);
       if (lvl > 0) {
         var ht = A.txt(el);
