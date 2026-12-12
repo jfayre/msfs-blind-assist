@@ -171,6 +171,15 @@
   };
   // "Global Deadzone 5%" -> "Global Deadzone": the value is the slider's own, read as its value.
   A.stripValue = function (s) { return s.replace(/\s+-?[0-9][0-9.,]*\s*%?$/, ''); };
+  A.CONTROL_SELECTOR = 'button, input, select, textarea, .dropdown, .switch-button';
+  // The label of a field's own wrapper: <div.input-field><label.input-field__label/><input/></div>,
+  // the label with no "for". Only a label in the SAME wrapper, never a neighbour's.
+  A.wrapperLabel = function (input) {
+    var w = input.parentElement;
+    if (!w || !A.hasClass(w, 'input-field')) return null;
+    var l = w.querySelector('.input-field__label');
+    return l && !A.isHidden(l) ? l : null;
+  };
   A.markClaims = function (root) {
     var old = root.querySelectorAll('[' + A.CLAIM + ']');
     for (var i = 0; i < old.length; i++) old[i].removeAttribute(A.CLAIM);
@@ -178,6 +187,11 @@
     for (var r = 0; r < ranges.length; r++) {
       var l = A.rangeLabelEl(ranges[r]);
       if (l) l.setAttribute(A.CLAIM, '1');
+    }
+    var fields = root.querySelectorAll('.input-field > input');
+    for (var f = 0; f < fields.length; f++) {
+      var fl = A.wrapperLabel(fields[f]);
+      if (fl) fl.setAttribute(A.CLAIM, '1');
     }
   };
 
@@ -218,7 +232,7 @@
       var inp = el.querySelector('input[type=checkbox]');
       if (!inp) return;
       els.push(A.el(el, { controlType: 'checkbox', text: lab ? A.txt(lab) : A.classDerivedName(el),
-        value: inp.checked ? 'true' : 'false', disabled: !!inp.disabled }));
+        value: inp.checked ? 'true' : 'false', disabled: A.isDisabled(inp) }));
     });
 
   // A toggle button (Ground Services): its state is only its highlight, the "active" class. Its
@@ -227,7 +241,7 @@
     function (el) { return el.tagName === 'BUTTON' && A.hasClass(el, 'toggle-btn'); },
     function (el, els) {
       var name = A.txt(el);
-      els.push(A.el(el, { kind: 'button', clickable: true, disabled: !!el.disabled,
+      els.push(A.el(el, { kind: 'button', clickable: true, disabled: A.isDisabled(el),
         text: name + ': ' + (A.hasClass(el, 'active') ? 'on' : 'off'),
         key: 'toggle:' + name, announceChange: true }));
     });
@@ -239,14 +253,14 @@
     function (el, els) {
       var name = A.tabName(el);
       if (!name) return;
-      els.push(A.el(el, { kind: 'tab', clickable: true, disabled: !!el.disabled,
+      els.push(A.el(el, { kind: 'tab', clickable: true, disabled: A.isDisabled(el),
         text: name + (A.tabSelected(el) ? ' (selected)' : '') }));
     });
 
   A.block('icon button',
     function (el) { return el.tagName === 'BUTTON' && !!A.iconName(el); },
     function (el, els) {
-      els.push(A.el(el, { kind: 'button', clickable: true, disabled: !!el.disabled, text: A.iconName(el) }));
+      els.push(A.el(el, { kind: 'button', clickable: true, disabled: A.isDisabled(el), text: A.iconName(el) }));
     });
 
   // A Maintenance card's title and its status button ("Normal", "Alert": only the visible one).
@@ -295,7 +309,7 @@
           continue;
         }
         var max = inp.getAttribute('max');
-        els.push(A.el(inp, { controlType: 'text', key: 'field:' + label, value: val, disabled: !!inp.disabled,
+        els.push(A.el(inp, { controlType: 'text', key: 'field:' + label, value: val, disabled: A.isDisabled(inp),
           text: label + (max ? ' (max ' + max + (unit ? ' ' + unit : '') + ')' : '') }));
       }
     });
@@ -321,12 +335,75 @@
       var trig = dd.querySelector('.dropdown__trigger');
       if (!name) return;                            // never a select named by nothing
       els.push(A.el(dd, { controlType: 'select', text: name, value: value,
-        options: A.dropdownOptions(dd), disabled: !!(trig && trig.disabled) }));
+        options: A.dropdownOptions(dd), disabled: !!trig && A.isDisabled(trig) }));
     });
 
   // A small group of text holding a value and no control ("Tire Wear" "0" "%", "ZFW" "23.7" "T"),
   // read as ONE line, name first: "Tire Wear: 0 %". Without it a value is three lines, and the
   // number reads alone, cut from its name.
+  // Scale marks drawn along a gauge (.lav-gauge__markers, .oil-markers): each a label ("ALMOST
+  // EMPTY", "MIN") and sometimes a value ("5.75 qt"). They say where the scale is marked, never the
+  // gauge's state, so they read as their own line and are never joined to the reading: "Water Tank:
+  // ALMOST EMPTY 28.6/28.6 gal" told a pilot a full tank was almost empty.
+  // A gauge's pieces sit in adjacent spans with no space between them ("6.0/6.0" + "qt"); joined
+  // with one space each, as they are seen.
+  A.spacedText = function (el) {
+    if (!el) return '';
+    var parts = [];
+    (function walk(n) {
+      for (var i = 0; i < n.childNodes.length; i++) {
+        var c = n.childNodes[i];
+        if (c.nodeType === 3) { var t = c.textContent.replace(/\s+/g, ' ').trim(); if (t) parts.push(t); }
+        else if (c.nodeType === 1 && !A.isHidden(c)) walk(c);
+      }
+    })(el);
+    return parts.join(' ');
+  };
+  A.marksLine = function (markers) {
+    var ms = markers.children, out = [];
+    for (var i = 0; i < ms.length; i++) {
+      if (A.isHidden(ms[i])) continue;
+      var label = A.txt(ms[i].querySelector('.marker-label'));
+      var value = A.spacedText(ms[i].querySelector('.marker-vertical__header-value'));
+      var one = label + (label && value ? ' ' : '') + value;
+      if (one) out.push(one);
+    }
+    return out.length ? 'Scale marks: ' + out.join(', ') : '';
+  };
+  A.block('scale marks',
+    function (el) { return A.hasClass(el, 'lav-gauge__markers') || A.hasClass(el, 'oil-markers'); },
+    function (el, els) { var t = A.marksLine(el); if (t) els.push(A.el(el, { kind: 'static', text: t })); });
+
+  // A level gauge: <div.lav-gauge><title/><markers/><row><indicator/><values/></row></div>. Its
+  // reading is the title and the values; its marks follow as their own line.
+  A.block('level gauge',
+    function (el) { return A.hasClass(el, 'lav-gauge'); },
+    function (el, els) {
+      var title = A.txt(el.querySelector('.lav-gauge__title'));
+      var vals = A.spacedText(el.querySelector('.lav-gauge__values'));
+      if (title || vals) els.push(A.el(el, { kind: 'static', text: title && vals ? title + ': ' + vals : (title || vals) }));
+      var mk = el.querySelector('.lav-gauge__markers');
+      if (mk && !A.isHidden(mk)) { var t = A.marksLine(mk); if (t) els.push(A.el(mk, { kind: 'static', text: t })); }
+    });
+
+  // A throttle axis (Throttle Calibration): "ENG 1" and its lever position, then the calibrated
+  // detents, each with where it sits on the axis (its style's bottom, 0-100 %).
+  A.block('throttle axis',
+    function (el) { return A.hasClass(el, 'throttle-axis') && !!el.querySelector('.throttle-axis__heading'); },
+    function (el, els) {
+      var head = el.querySelector('.throttle-axis__heading');
+      var name = A.txt(head.querySelector('span')), pos = A.txt(head.querySelector('strong'));
+      if (name || pos) els.push(A.el(head, { kind: 'static', text: name && pos ? name + ': ' + pos : (name || pos) }));
+      var ds = el.querySelectorAll('.throttle-axis__detent'), out = [];
+      for (var i = 0; i < ds.length; i++) {
+        if (A.isHidden(ds[i])) continue;
+        var dn = A.txt(ds[i]);
+        var at = parseFloat(ds[i].style && ds[i].style.bottom);
+        if (dn) out.push(dn + (isNaN(at) ? '' : ' ' + Math.round(at) + '%'));
+      }
+      if (out.length) els.push(A.el(el, { kind: 'static', text: (name ? name + ' ' : '') + 'detents: ' + out.join(', ') }));
+    });
+
   A.VALUE_PARTS_MAX = 6;
   A.VALUE_CHARS_MAX = 60;
   A.valueParts = function (el) {
@@ -470,14 +547,17 @@
            (t === 'A' && A.hasClass(el, 'clickable-anchor'));
   };
 
-  // A text field's own name: its <label for>, aria-label or placeholder. Nothing else: a name
-  // guessed from nearby text could be a neighbour's, and a pilot would type into the wrong field.
+  // A text field's own name: its <label for>, the label of its own .input-field wrapper, its
+  // aria-label or placeholder. Nothing else: a name guessed from nearby text could be a
+  // neighbour's, and a pilot would type into the wrong field.
   A.fieldName = function (el) {
     var id = el.getAttribute('id');
     if (id) {
       var lab = document.querySelector('label[for="' + id + '"]');
       if (lab && A.txt(lab)) return A.txt(lab);
     }
+    var own = A.wrapperLabel(el);
+    if (own && A.txt(own)) return A.txt(own);
     return (el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim();
   };
 
@@ -485,24 +565,24 @@
     var t = el.tagName;
     if (t === 'INPUT') {
       var type = (el.getAttribute('type') || 'text').toLowerCase();
-      if (type === 'checkbox') return A.el(el, { controlType: 'checkbox', value: el.checked ? 'true' : 'false', disabled: !!el.disabled });
+      if (type === 'checkbox') return A.el(el, { controlType: 'checkbox', value: el.checked ? 'true' : 'false', disabled: A.isDisabled(el) });
       if (type === 'range') {
         var rl = A.rangeLabelEl(el);
         return A.el(el, { controlType: 'range', value: String(el.value), text: rl ? A.stripValue(A.txt(rl)) : '',
           min: Number(el.getAttribute('min') || 0), max: Number(el.getAttribute('max') || 100),
-          step: Number(el.getAttribute('step') || 1), disabled: !!el.disabled });
+          step: Number(el.getAttribute('step') || 1), disabled: A.isDisabled(el) });
       }
-      return A.el(el, { controlType: 'text', text: A.fieldName(el), value: String(el.value == null ? '' : el.value), disabled: !!el.disabled });
+      return A.el(el, { controlType: 'text', text: A.fieldName(el), value: String(el.value == null ? '' : el.value), disabled: A.isDisabled(el) });
     }
-    if (t === 'TEXTAREA') return A.el(el, { controlType: 'text', value: String(el.value || ''), disabled: !!el.disabled });
+    if (t === 'TEXTAREA') return A.el(el, { controlType: 'text', value: String(el.value || ''), disabled: A.isDisabled(el) });
     if (t === 'SELECT') {
       var opts = [];
       for (var i = 0; i < el.options.length; i++) opts.push(A.txt(el.options[i]) || el.options[i].text);
       var sel = el.selectedIndex >= 0 ? opts[el.selectedIndex] : '';
-      return A.el(el, { controlType: 'select', value: sel, options: opts, disabled: !!el.disabled });
+      return A.el(el, { controlType: 'select', value: sel, options: opts, disabled: A.isDisabled(el) });
     }
     if (t === 'A') return A.el(el, { kind: 'link', text: A.txt(el), clickable: true });
-    return A.el(el, { kind: 'button', text: A.partsText(el) || A.classDerivedName(el), clickable: true, disabled: !!el.disabled });
+    return A.el(el, { kind: 'button', text: A.partsText(el) || A.classDerivedName(el), clickable: true, disabled: A.isDisabled(el) });
   };
 
   A.BOTTOM_BAR_HEADING = 'EFB controls';
@@ -529,6 +609,9 @@
     var b = dlg.querySelector('.popup__body, .popup-body, [class*="__message"], p');
     if (t && A.isHidden(t)) t = null;
     if (b && A.isHidden(b)) b = null;
+    // A body holding controls (Alternates Planning, departure time, the failure dialog) is a
+    // form: it is walked like any page, never folded into the alert, or its fields would vanish.
+    if (b && b.querySelector(A.CONTROL_SELECTOR)) b = null;
     return { titleEl: t, bodyEl: b, title: A.txt(t), body: A.txt(b) };
   };
 
