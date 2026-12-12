@@ -641,8 +641,113 @@
 
   A.find = function (idx) { return document.querySelector('[' + A.ATTR + '="' + idx + '"]'); };
 
-  A.clickElement = function () { return false; };
-  A.setValue = function () { return false; };
+  A.fire = function (el, type, Ctor, extra) {
+    var ev, init = { bubbles: true, cancelable: true, view: window };
+    if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) init[k] = extra[k];
+    try { ev = new Ctor(type, init); }
+    catch (e) { ev = document.createEvent('Event'); ev.initEvent(type, true, true); }
+    el.dispatchEvent(ev);
+  };
+
+  // The full press: the pointer/mouse sequence React builds its events on, then el.click(), a
+  // real click React's onClick handles exactly ONCE. Never a synthetic 'click' as well: that ran
+  // the MD-11 EFB's handlers twice (MD11-13).
+  A.click = function (el) {
+    A.fire(el, 'pointerdown', window.PointerEvent || window.MouseEvent);
+    A.fire(el, 'mousedown', window.MouseEvent);
+    A.fire(el, 'pointerup', window.PointerEvent || window.MouseEvent);
+    A.fire(el, 'mouseup', window.MouseEvent);
+    if (typeof el.click === 'function') el.click();
+    else A.fire(el, 'click', window.MouseEvent);
+  };
+
+  // A greyed-out control: the attribute, or the EFB's own "disabled" class. Never pressed: the
+  // EFB's lock stands (spec, Non-goals), and the shell is told the press failed.
+  A.isDisabled = function (el) {
+    return !!el.disabled || A.hasClass(el, 'disabled') || el.getAttribute('aria-disabled') === 'true';
+  };
+
+  // What a press lands on: a one-of-several option through its label (the radio inside is
+  // hidden), anything else itself.
+  A.pressTarget = function (el) {
+    if (A.hasClass(el, 'multi-options__opt')) return el.querySelector('.multi-options__opt-label') || el;
+    return el;
+  };
+
+  A.clickElement = function (idx) {
+    var el = A.find(idx);
+    if (!el) return false;                          // stale: the page re-rendered since the read
+    var t = A.pressTarget(el);
+    if (A.isDisabled(el) || A.isDisabled(t)) return false;
+    try { A.click(t); A._dirty = true; return true; } catch (e) { return false; }
+  };
+
+  A.setNative = function (el, text) {
+    var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, text); else el.value = text;
+  };
+
+  A.setValue = function (idx, text, done) {
+    var el = A.find(idx);
+    if (!el) return false;
+    text = String(text);
+    try {
+      // A switch: stamped on its wrapper; pressed through its track, only when it must change.
+      if (A.hasClass(el, 'switch-button')) {
+        var cb = el.querySelector('input[type=checkbox]');
+        if (!cb || cb.disabled) return false;
+        if (cb.checked === (text.toLowerCase() === 'true')) return true;
+        var track = el.querySelector('.switch-button__track') || cb;
+        A.click(track); A._dirty = true; return true;
+      }
+
+      // A drop-down: the option must be one the list holds; open the menu, then press it.
+      if (A.hasClass(el, 'dropdown')) {
+        var want = text.replace(/\s+/g, ' ').trim();
+        var trig = el.querySelector('.dropdown__trigger');
+        if (!trig || A.isDisabled(trig)) return false;
+        var has = false, items = el.querySelectorAll('.dropdown-item');
+        for (var i = 0; i < items.length; i++) if (A.textOf(items[i]) === want) has = true;
+        if (!has) return false;
+        A.click(trig);
+        items = el.querySelectorAll('.dropdown-item');     // re-read: opening may re-render the list
+        for (var j = 0; j < items.length; j++) {
+          if (A.textOf(items[j]) !== want) continue;
+          if (A.isDisabled(items[j])) return false;
+          A.click(items[j]); A._dirty = true; return true;
+        }
+        return false;
+      }
+
+      if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+        if (el.checked === (text.toLowerCase() === 'true')) return true;
+        return A.clickElement(idx);
+      }
+
+      if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return false;
+      // A greyed-out or read-only field (W&B's Loaded column) takes no input.
+      if (el.disabled || el.readOnly || el.hasAttribute('readonly')) return false;
+
+      // React ignores a plain el.value = x; the prototype's native setter defeats its tracker, then
+      // input + change tell it as typing would. The text goes exactly as the pilot typed it
+      // ("1,200"): the EFB parses it, the reader never reformats.
+      A.setNative(el, text);
+      A.fire(el, 'input', window.Event);
+      A.fire(el, 'change', window.Event);
+      if (el.type !== 'range') {
+        // Commit as the EFB's own keyboard does: Enter, then leave the field.
+        var KE = window.KeyboardEvent || window.Event, key = { key: 'Enter', keyCode: 13, which: 13 };
+        A.fire(el, 'keydown', KE, key);
+        A.fire(el, 'keypress', KE, key);
+        A.fire(el, 'keyup', KE, key);
+        A.fire(el, 'blur', window.FocusEvent || window.Event);
+        A.fire(el, 'focusout', window.FocusEvent || window.Event);   // React 17+ runs onBlur from focusout
+      }
+      A._dirty = true;
+      return true;
+    } catch (e) { return false; }
+  };
 
   // ---------------------------------------------------------------------------------
   // install: a re-injection replaces A, so the previous observer and listeners are torn down
