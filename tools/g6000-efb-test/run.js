@@ -32,7 +32,10 @@ function loadHtml(html) {
     return { top: p[0], left: p[1], right: p[2], bottom: p[3], width: p[2] - p[1], height: p[3] - p[0], x: p[1], y: p[0] };
   };
 
-  // jsdom has no innerText. Chromium's skips hidden subtrees and breaks lines around blocks.
+  // jsdom has no innerText. Chromium's skips hidden subtrees, breaks lines around blocks, and
+  // applies CSS text-transform: the EFB's stylesheet uppercases many captions ("TIRE WEAR"), which a
+  // screen reader would spell letter by letter. The emulation returns it UPPERCASED throughout, so
+  // a reader that leans on innerText fails here as it would read wrongly live.
   const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'PRE', 'HR', 'TR', 'TABLE', 'SECTION', 'LABEL']);
   Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
     configurable: true,
@@ -50,7 +53,7 @@ function loadHtml(html) {
           }
         }
       })(this);
-      return s;
+      return s.toUpperCase();
     }
   });
 

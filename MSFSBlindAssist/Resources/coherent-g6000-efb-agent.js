@@ -52,19 +52,25 @@
   };
   A.isVisible = function (el) { return !!el && !A.isHidden(el); };
 
-  // Rendered text of an element, hidden descendants left out. SVG elements have no innerText.
+  // Text of an element in the page's own case, hidden descendants left out. Never innerText: it
+  // applies CSS text-transform, and the EFB's stylesheet uppercases many captions ("TIRE WEAR"),
+  // which a screen reader spells letter by letter.
   A.txt = function (el) {
     if (!el) return '';
-    var t = el.innerText;
-    if (typeof t !== 'string') t = A.visibleText(el);
-    return t.replace(/\s+/g, ' ').trim();
+    return A.visibleText(el).replace(/\s+/g, ' ').trim();
   };
+  // Inline pieces join without a space ("23.7 <small>T</small>" stays "23.7 T" from its own
+  // whitespace); block pieces get one, so "<div>Planned</div><div>Loaded</div>" never reads "PlannedLoaded".
+  A.INLINE = { SPAN: 1, SMALL: 1, B: 1, I: 1, STRONG: 1, EM: 1, SUB: 1, SUP: 1, A: 1, LABEL: 1 };
   A.visibleText = function (el) {
     var s = '';
     for (var i = 0; i < el.childNodes.length; i++) {
       var n = el.childNodes[i];
-      if (n.nodeType === 3) s += n.textContent + ' ';
-      else if (n.nodeType === 1 && !A.isHidden(n)) s += A.visibleText(n);
+      if (n.nodeType === 3) s += n.textContent;
+      else if (n.nodeType === 1 && !A.isHidden(n)) {
+        var gap = A.INLINE[n.tagName] ? '' : ' ';
+        s += gap + A.visibleText(n) + gap;
+      }
     }
     return s;
   };
@@ -153,9 +159,13 @@
   // The label element a slider is named by: its row's caption just before it (a setting-item's
   // <h3>, a throttle option's label). Claimed, so the caption is not read again on its own.
   A.CLAIM = 'data-g6k-efb-label';
+  // A sibling holding a control is never the caption: the seat editor's slider follows a field
+  // with a "Reset" button, and must not be called "Reset".
   A.rangeLabelEl = function (input) {
     for (var p = input.previousElementSibling; p; p = p.previousElementSibling) {
-      if (!A.isHidden(p) && A.txt(p)) return p;
+      if (A.isHidden(p)) continue;
+      if (p.querySelector('button, input, select, textarea') || /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(p.tagName)) return null;
+      if (A.txt(p)) return p;
     }
     return null;
   };
@@ -173,14 +183,24 @@
 
   A.isTab = function (el) {
     return A.hasClass(el, 'tab-item') || A.hasClass(el, 'tab-btn') || A.hasClass(el, 'cabin-scene') ||
-           A.hasClass(el, 'multi-options__opt') ||
+           A.hasClass(el, 'multi-options__opt') || A.hasClass(el, 'wx-icao') ||
            (el.tagName === 'BUTTON' && A.hasClass(el, 'btn-secondary-variant'));
   };
+  // The weather card's airport selectors show an ICAO once one is set; before that a placeholder
+  // ("ORIG", "_ _ _ _"), read as the selector's role.
+  A.WX_ROLES = [['wx-origin', 'Origin'], ['wx-destination', 'Destination'], ['wx-alternate', 'Alternate']];
   A.tabName = function (el) {
+    if (A.hasClass(el, 'wx-icao')) {
+      var t = A.txt(el), role = '';
+      for (var i = 0; i < A.WX_ROLES.length; i++) if (A.hasClass(el, A.WX_ROLES[i][0])) role = A.WX_ROLES[i][1];
+      if (/^[A-Z0-9]{3,4}$/.test(t) && t !== 'ORIG' && t !== 'DEST') return role ? role + ' ' + t : t;
+      return role ? role + ' (not set)' : t;
+    }
     var part = el.querySelector('.tab-item__label, .cabin-scene__label, .multi-options__opt-label');
     return A.txt(part || el);
   };
   A.tabSelected = function (el) {
+    if (A.hasClass(el, 'wx-icao')) return A.hasClass(el, 'wx-icao--active');
     if (A.hasClass(el, 'multi-options__opt')) {
       var l = el.querySelector('.multi-options__opt-label');
       return !!l && A.hasClass(l, 'active');
@@ -229,6 +249,162 @@
       els.push(A.el(el, { kind: 'button', clickable: true, disabled: !!el.disabled, text: A.iconName(el) }));
     });
 
+  // A Maintenance card's title and its status button ("Normal", "Alert": only the visible one).
+  // One heading, so a pilot can jump card to card and hear each one's state.
+  A.block('maintenance header',
+    function (el) { return A.hasClass(el, 'maintenance-card__header'); },
+    function (el, els) {
+      var title = A.txt(el.querySelector('.header-title'));
+      var status = '';
+      var bs = el.querySelectorAll('.header-button');
+      for (var i = 0; i < bs.length; i++) if (!A.isHidden(bs[i])) { status = A.txt(bs[i]); break; }
+      if (title) els.push(A.el(el, { kind: 'heading', level: 2, text: title + (status ? ': ' + status : '') }));
+    });
+
+  // A Weight & Balance row: <div.section-row> label (+unit), Planned field, Loaded field. The
+  // header row (Planned / Loaded) is left out: each field carries its column in its name.
+  // A row whose label is generic ("Amount") is named by its section ("Fuel").
+  A.rowName = function (row) {
+    var nameEl = row.querySelector('.section-row__label-name') || row.querySelector('.section-row__label');
+    var name = A.txt(nameEl);
+    if (!name || name === 'Amount') {
+      var sec = row.parentElement;
+      while (sec && !A.hasClass(sec, 'wb-section')) sec = sec.parentElement;
+      var head = sec ? sec.querySelector('.wb-section__header') : null;
+      if (head) name = A.txt(head);
+    }
+    return name;
+  };
+  A.block('weight and balance row',
+    function (el) { return A.hasClass(el, 'section-row'); },
+    function (el, els) {
+      if (A.hasClass(el, 'section-row--header')) return;
+      var name = A.rowName(el);
+      if (!name) return;
+      var unit = A.txt(el.querySelector('.section-row__label-unit'));
+      var cols = [['planned', el.querySelector('.section-row__planned input')],
+                  ['loaded', el.querySelector('.section-row__loaded input')]];
+      for (var i = 0; i < cols.length; i++) {
+        var inp = cols[i][1];
+        if (!inp || A.isHidden(inp)) continue;
+        var label = name + ' ' + cols[i][0];
+        var val = String(inp.value == null ? '' : inp.value);
+        if (inp.readOnly || inp.hasAttribute('readonly')) {
+          els.push(A.el(inp, { kind: 'static', key: 'field:' + label,
+            text: label + ': ' + val + (unit ? ' ' + unit : '') }));
+          continue;
+        }
+        var max = inp.getAttribute('max');
+        els.push(A.el(inp, { controlType: 'text', key: 'field:' + label, value: val, disabled: !!inp.disabled,
+          text: label + (max ? ' (max ' + max + (unit ? ' ' + unit : '') + ')' : '') }));
+      }
+    });
+
+  // A drop-down: <div.dropdown-field><label/><div.dropdown><button.dropdown__trigger>
+  // <span.dropdown-label>value</span></button><ul.dropdown__content> option buttons </ul>.
+  // The option list is in the DOM even while closed (hidden), so it is read without opening.
+  A.dropdownOptions = function (dd) {
+    var items = dd.querySelectorAll('.dropdown-item');
+    var opts = [];
+    for (var i = 0; i < items.length; i++) { var t = A.textOf(items[i]); if (t) opts.push(t); }
+    return opts;
+  };
+  // Text of a node whatever its visibility: a closed list's options are hidden but real.
+  A.textOf = function (el) { return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
+  A.block('dropdown',
+    function (el) { return A.hasClass(el, 'dropdown-field'); },
+    function (el, els) {
+      var dd = el.querySelector('.dropdown');
+      if (!dd) return;
+      var name = A.txt(el.querySelector('.dropdown-field__label'));
+      var value = A.txt(dd.querySelector('.dropdown-label'));
+      var trig = dd.querySelector('.dropdown__trigger');
+      if (!name) return;                            // never a select named by nothing
+      els.push(A.el(dd, { controlType: 'select', text: name, value: value,
+        options: A.dropdownOptions(dd), disabled: !!(trig && trig.disabled) }));
+    });
+
+  // A small group of text holding a value and no control ("Tire Wear" "0" "%", "ZFW" "23.7" "T"),
+  // read as ONE line, name first: "Tire Wear: 0 %". Without it a value is three lines, and the
+  // number reads alone, cut from its name.
+  A.VALUE_PARTS_MAX = 6;
+  A.VALUE_CHARS_MAX = 60;
+  A.valueParts = function (el) {
+    if (el.querySelector('button, input, select, textarea, a, .header-title')) return null;
+    // Nor a group holding something another block reads as a control (the weather card's airport
+    // tabs are plain divs whose placeholder "_ _ _ _" would pass for a value).
+    if (A.isTab(el) || el.querySelector('.wx-icao, .tab-item, .tab-btn, .cabin-scene, .multi-options__opt, .switch-button, .toggle-btn')) return null;
+    var parts = [];
+    var stop = false;
+    (function collect(n) {
+      for (var i = 0; i < n.childNodes.length && !stop; i++) {
+        var c = n.childNodes[i];
+        if (c.nodeType === 3) {
+          var t = c.textContent.replace(/\s+/g, ' ').trim();
+          if (t) parts.push({ text: t, inline: n !== el && !!A.INLINE[n.tagName] && n.parentNode !== el ? true : false, node: n });
+        } else if (c.nodeType === 1 && !A.isHidden(c)) {
+          collect(c);
+        }
+        if (parts.length > A.VALUE_PARTS_MAX) stop = true;
+      }
+    })(el);
+    if (stop || parts.length < 2) return null;
+    var all = '';
+    var hasValue = false;
+    for (var p = 0; p < parts.length; p++) {
+      all += parts[p].text + ' ';
+      if (/[0-9]/.test(parts[p].text) || /^[-_ ]+$/.test(parts[p].text)) hasValue = true;
+    }
+    // A pair the page itself marks as caption and value ("Since last inspection" / "Normal") is a
+    // value line even with no number in it.
+    if (!hasValue && el.querySelector('[class*="__label"]') && el.querySelector('[class*="__value"]')) hasValue = true;
+    if (!hasValue || all.length > A.VALUE_CHARS_MAX) return null;
+    return parts;
+  };
+  A.valueLine = function (parts) {
+    var first = parts[0].text;
+    var rest = [];
+    for (var i = 1; i < parts.length; i++) rest.push(parts[i].text);
+    // A name first ("Tire Wear", "ZFW") is followed by a colon; a line that starts with its value
+    // ("5.75 qt MIN") is read as it stands.
+    if (/[A-Za-z]/.test(first) && !/^[0-9\-]/.test(first)) return first + ': ' + rest.join(' ');
+    return first + ' ' + rest.join(' ');
+  };
+  // Several pairs side by side ("Winds ----", "Ceilling ----", "Visibility ----") are several
+  // lines; pairs under one shared caption ("Engine Hours" over "ENG 1 0.4", "ENG 2 0.9") are one.
+  A.firstTextChild = function (el) {
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      if (!A.isHidden(c) && A.txt(c)) return c;
+    }
+    return null;
+  };
+  // A group opening with a caption (text that is not itself a pair): "Engine Hours" over its pairs.
+  A.captionFirst = function (el) {
+    var first = A.firstTextChild(el);
+    return !!first && !(first.children.length > 0 && A.valueParts(first)) && !/[0-9]/.test(A.txt(first));
+  };
+  A.isPairList = function (el) {
+    var pairs = 0;
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      if (A.isHidden(c) || !A.txt(c)) continue;
+      if (c.children.length > 0 && A.valueParts(c)) pairs++;
+    }
+    return pairs >= 2 && !A.captionFirst(el);
+  };
+  // The pairs may sit under a wrapper (the dashboard's weather card), so look all the way down,
+  // except below a caption, which names everything under it.
+  A.holdsPairList = function (el) {
+    if (A.captionFirst(el)) return false;
+    if (A.isPairList(el)) return true;
+    for (var i = 0; i < el.children.length; i++) if (A.holdsPairList(el.children[i])) return true;
+    return false;
+  };
+  A.block('value group',
+    function (el) { return el.children.length > 0 && !!A.valueParts(el) && !A.holdsPairList(el); },
+    function (el, els) { els.push(A.el(el, { kind: 'static', text: A.valueLine(A.valueParts(el)) })); });
+
   // ---------------------------------------------------------------------------------
   // generic rules
   // ---------------------------------------------------------------------------------
@@ -236,7 +412,7 @@
   // A card's title (.header-title), a page title (.page-settings__header) or a real heading.
   A.headingLevel = function (el) {
     if (A.hasClass(el, 'page-settings__header')) return 1;
-    if (A.hasClass(el, 'header-title')) return 2;
+    if (A.hasClass(el, 'header-title') || A.hasClass(el, 'wb-section__header')) return 2;
     var m = /^H([1-4])$/.exec(el.tagName);
     return m ? Number(m[1]) : 0;
   };
@@ -245,6 +421,17 @@
     var t = el.tagName;
     return t === 'BUTTON' || t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' ||
            (t === 'A' && A.hasClass(el, 'clickable-anchor'));
+  };
+
+  // A text field's own name: its <label for>, aria-label or placeholder. Nothing else: a name
+  // guessed from nearby text could be a neighbour's, and a pilot would type into the wrong field.
+  A.fieldName = function (el) {
+    var id = el.getAttribute('id');
+    if (id) {
+      var lab = document.querySelector('label[for="' + id + '"]');
+      if (lab && A.txt(lab)) return A.txt(lab);
+    }
+    return (el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim();
   };
 
   A.controlFor = function (el) {
@@ -258,7 +445,7 @@
           min: Number(el.getAttribute('min') || 0), max: Number(el.getAttribute('max') || 100),
           step: Number(el.getAttribute('step') || 1), disabled: !!el.disabled });
       }
-      return A.el(el, { controlType: 'text', value: String(el.value == null ? '' : el.value), disabled: !!el.disabled });
+      return A.el(el, { controlType: 'text', text: A.fieldName(el), value: String(el.value == null ? '' : el.value), disabled: !!el.disabled });
     }
     if (t === 'TEXTAREA') return A.el(el, { controlType: 'text', value: String(el.value || ''), disabled: !!el.disabled });
     if (t === 'SELECT') {
@@ -285,6 +472,8 @@
       if (A.runBlocks(el, els)) return;
       if (A.isControl(el)) {
         var c = A.controlFor(el);
+        // A slider or text field with no name is left out: an unnamed control is worse than none.
+        if ((c.controlType === 'range' || c.controlType === 'text') && !c.text) return;
         if (c.text || c.value || c.controlType) els.push(c);
         return;                                     // never descend into a control
       }
