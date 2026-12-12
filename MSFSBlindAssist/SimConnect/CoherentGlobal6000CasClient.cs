@@ -1,0 +1,283 @@
+using System.Net.Http;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using MSFSBlindAssist.Utils.Logging;
+
+namespace MSFSBlindAssist.SimConnect
+{
+    /// <summary>
+    /// CAS message reader for the iniBuilds Global 6000 (G6K-7). Installs
+    /// <c>coherent-g6000-cas-agent.js</c> into a non-EFB Global view over the Coherent debugger; the
+    /// aircraft's EventBus is synced across its views, so that view hears the displayed CAS list
+    /// (<c>proline_cas_active_set</c>). Polls every 500 ms and raises <see cref="ListReceived"/> each
+    /// time the aircraft publishes; <see cref="Aircraft.Global6000CasTracker"/> decides what is spoken.
+    ///
+    /// Never connects to an EFB view: the Global's EFB windows hold those sockets, and Coherent allows
+    /// one inspector socket per view (DBG-9). Views are tried in <see cref="ViewNeedles"/> order, and
+    /// one whose agent finds no bus is passed over. Connection plumbing mirrors
+    /// <see cref="CoherentHS787CasClient"/> (A380C-2: reinstall on a still-open socket first).
+    /// </summary>
+    public sealed class CoherentGlobal6000CasClient : IDisposable
+    {
+        private const string DebuggerBase = "http://127.0.0.1:19999";
+        private const int PollIntervalMs = 500;
+        private const int ReconnectDelayMs = 3000;
+        private const int EvalTimeoutMs = 5000;
+        private const int ConnectTimeoutMs = 4000;
+        private const string InstallMarker = "MSFSBA_G6000_CAS_INSTALLED";
+        private const string AgentFile = "coherent-g6000-cas-agent.js";
+
+        /// <summary>The views tried, in order. None draws the CAS; each hears the synced bus.</summary>
+        internal static readonly string[] ViewNeedles =
+        {
+            "INI_G6000_FUEL_PANEL", "INI_G6000_HUD", "INI_G6000_CABIN", "INI_G6000_CTP", "INI_G6000_EMS", "INI_G6000_MKP",
+        };
+
+        /// <summary>True for a Global view this client may use: one of <see cref="ViewNeedles"/>, never an EFB.</summary>
+        internal static bool IsUsableView(string title) =>
+            title.IndexOf("INI_G6000_EFB", StringComparison.OrdinalIgnoreCase) < 0
+            && ViewNeedles.Any(n => title.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0);
+
+        /// <summary>Each list the aircraft publishes, raised on a background thread.</summary>
+        public event Action<IReadOnlyList<(string Uuid, int Priority)>>? ListReceived;
+
+        /// <summary>Raised after each fresh install (a new socket or a reloaded view): the next list is a baseline.</summary>
+        public event Action? Reconnected;
+
+        private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(4) };
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _pending = new();
+
+        private CancellationTokenSource? _cts;
+        private ClientWebSocket? _ws;
+        private string _agentJs = "";
+        private int _msgId;
+        private long _lastSeq = -1;
+        private volatile bool _agentInstalled;
+        private bool _disposed;
+
+        public void Start()
+        {
+            if (_cts != null) return;
+            _cts = new CancellationTokenSource();
+            try { _agentJs = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", AgentFile)); }
+            catch (Exception ex) { Log.Warn("SimConnect", $"Could not load the Global 6000 CAS agent: {ex.Message}"); }
+            _ = Task.Run(() => RunLoop(_cts.Token));
+        }
+
+        public void Stop()
+        {
+            _cts?.Cancel();
+            try { _ws?.Abort(); } catch { }
+            _ws = null; _agentInstalled = false;
+        }
+
+        private async Task RunLoop(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    if (!await EnsureConnected(ct)) { await Task.Delay(ReconnectDelayMs, ct); continue; }
+                    string raw = await EvalAsync("window.__MSFSBA_G6000_CAS ? JSON.stringify(__MSFSBA_G6000_CAS.poll()) : ''", ct);
+                    if (string.IsNullOrEmpty(raw)) _agentInstalled = false;
+                    else ProcessPoll(raw);
+                    await Task.Delay(PollIntervalMs, ct);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    Log.Debug("SimConnect", $"CoherentGlobal6000CasClient loop: {ex.Message}");
+                    DropSocket();
+                    try { await Task.Delay(ReconnectDelayMs, ct); } catch { break; }
+                }
+            }
+        }
+
+        private void ProcessPoll(string raw)
+        {
+            CasPoll? p;
+            try { p = JsonSerializer.Deserialize<CasPoll>(raw); } catch { return; }
+            if (p == null || !p.ok) { _agentInstalled = false; return; }
+            if (p.active == null || p.seq == _lastSeq) return;
+            _lastSeq = p.seq;
+            var list = p.active.Where(a => !string.IsNullOrEmpty(a.uuid)).Select(a => (a.uuid!, a.priority)).ToList();
+            try { ListReceived?.Invoke(list); }
+            catch (Exception ex) { Log.Debug("SimConnect", $"Global 6000 CAS ListReceived: {ex.Message}"); }
+        }
+
+        private void Installed()
+        {
+            _lastSeq = -1;
+            try { Reconnected?.Invoke(); } catch { }
+        }
+
+        private void DropSocket()
+        {
+            _agentInstalled = false;
+            try { _ws?.Abort(); } catch { }
+            try { _ws?.Dispose(); } catch { }
+            _ws = null;
+            foreach (var kv in _pending) kv.Value.TrySetCanceled();
+            _pending.Clear();
+        }
+
+        private async Task<bool> EnsureConnected(CancellationToken ct)
+        {
+            if (_disposed) return false;
+            if (_ws != null && _ws.State == WebSocketState.Open && _agentInstalled) return true;
+
+            // A380C-2: a still-open socket whose agent went missing (the view reloaded) is reinstalled, not reconnected.
+            if (_ws != null && _ws.State == WebSocketState.Open)
+            {
+                string reinstall = await EvalAsync(_agentJs, ct);
+                _agentInstalled = reinstall.IndexOf(InstallMarker, StringComparison.Ordinal) >= 0;
+                if (_agentInstalled) { Installed(); return true; }
+            }
+            DropSocket();
+
+            foreach (int pageId in await CandidatePageIds(ct))
+            {
+                var ws = new ClientWebSocket();
+                try
+                {
+                    using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    connectCts.CancelAfter(ConnectTimeoutMs);
+                    await ws.ConnectAsync(new Uri($"ws://127.0.0.1:19999/devtools/inspector/{pageId}"), connectCts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    try { ws.Dispose(); } catch { }
+                    continue;
+                }
+                _ws = ws;
+                _ = Task.Run(() => ReceiveLoop(ws, ct));
+                string install = await EvalAsync(_agentJs, ct);
+                _agentInstalled = install.IndexOf(InstallMarker, StringComparison.Ordinal) >= 0;
+                if (_agentInstalled) { Installed(); return true; }
+                Log.Debug("SimConnect", $"Global 6000 CAS: view {pageId} has no bus, trying the next");
+                DropSocket();
+            }
+            return false;
+        }
+
+        /// <summary>The usable views' page ids, in <see cref="ViewNeedles"/> order.</summary>
+        private async Task<List<int>> CandidatePageIds(CancellationToken ct)
+        {
+            var found = new List<(int Rank, int Id)>();
+            try
+            {
+                string json = await _http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
+                using var doc = JsonDocument.Parse(json);
+                foreach (var view in doc.RootElement.EnumerateArray())
+                {
+                    string title = view.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
+                    if (!IsUsableView(title) || !view.TryGetProperty("id", out var idEl)) continue;
+                    int? id = idEl.ValueKind == JsonValueKind.Number ? idEl.GetInt32()
+                        : int.TryParse(idEl.GetString(), out var n) ? n : null;
+                    if (id == null) continue;
+                    int rank = Array.FindIndex(ViewNeedles, x => title.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0);
+                    found.Add((rank, id.Value));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.Debug("SimConnect", $"Global 6000 CAS page list: {ex.Message}"); }
+            return found.OrderBy(f => f.Rank).Select(f => f.Id).ToList();
+        }
+
+        private async Task<string> EvalAsync(string expression, CancellationToken ct)
+        {
+            var ws = _ws;
+            if (ws == null || ws.State != WebSocketState.Open) return "";
+
+            int id = Interlocked.Increment(ref _msgId);
+            var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pending[id] = tcs;
+
+            var msg = JsonSerializer.Serialize(new { id, method = "Runtime.evaluate", @params = new { expression, returnByValue = true } });
+            byte[] bytes = Encoding.UTF8.GetBytes(msg);
+            await _sendLock.WaitAsync(ct);
+            try { await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct); }
+            finally { _sendLock.Release(); }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(EvalTimeoutMs);
+            using (timeout.Token.Register(() => tcs.TrySetCanceled()))
+            {
+                try { return ExtractValue(await tcs.Task); }
+                catch (OperationCanceledException) { return ""; }
+                finally { _pending.TryRemove(id, out _); }
+            }
+        }
+
+        private static string ExtractValue(JsonElement root)
+        {
+            if (root.TryGetProperty("result", out var outer)
+                && outer.TryGetProperty("result", out var inner)
+                && inner.TryGetProperty("value", out var val))
+                return val.ValueKind == JsonValueKind.String ? (val.GetString() ?? "") : val.ToString();
+            return "";
+        }
+
+        private async Task ReceiveLoop(ClientWebSocket ws, CancellationToken ct)
+        {
+            var buf = new byte[65536];
+            var ms = new System.IO.MemoryStream();
+            try
+            {
+                while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+                {
+                    ms.SetLength(0);
+                    WebSocketReceiveResult res;
+                    do
+                    {
+                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), ct);
+                        if (res.MessageType == WebSocketMessageType.Close) { _agentInstalled = false; return; }
+                        ms.Write(buf, 0, res.Count);
+                    } while (!res.EndOfMessage);
+                    DispatchMessage(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Debug("SimConnect", $"CoherentGlobal6000CasClient receive: {ex.Message}"); }
+            finally { if (ReferenceEquals(_ws, ws)) _agentInstalled = false; }
+        }
+
+        private void DispatchMessage(string text)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("id", out var idEl) && idEl.TryGetInt32(out int id)
+                    && _pending.TryGetValue(id, out var tcs))
+                    tcs.TrySetResult(root.Clone());
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            Stop();
+            try { _cts?.Dispose(); } catch { }
+            try { _http.Dispose(); } catch { }
+            foreach (var kv in _pending) kv.Value.TrySetCanceled();
+            _pending.Clear();
+        }
+
+        private sealed class CasPoll
+        {
+            public bool ok { get; set; }
+            public long seq { get; set; }
+            public List<CasEntry>? active { get; set; }
+        }
+
+        private sealed class CasEntry
+        {
+            public string? uuid { get; set; }
+            public int priority { get; set; }
+        }
+    }
+}

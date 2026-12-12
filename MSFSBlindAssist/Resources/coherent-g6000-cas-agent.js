@@ -25,7 +25,9 @@
         if (list && list.length) {
           for (var i = 0; i < list.length; i++) {
             if (list[i] && typeof list[i].uuid === 'string') {
-              copy.push({ uuid: list[i].uuid, priority: Number(list[i].priority) });
+              var p = list[i].priority;
+              // A priority that is not a whole number would fail the client's parse of the whole list.
+              copy.push({ uuid: list[i].uuid, priority: (typeof p === 'number' && p % 1 === 0) ? p : 3 });
             }
           }
         }

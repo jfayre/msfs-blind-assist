@@ -9,7 +9,9 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 
-const AGENT = path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-g6000-cas-agent.js');
+// G6K_CAS_AGENT points the tests at another copy (used to show a test failing against an older agent).
+const AGENT = process.env.G6K_CAS_AGENT ||
+  path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-g6000-cas-agent.js');
 const TOPIC = 'proline_cas_active_set';
 
 function setup(withBus) {
@@ -53,6 +55,15 @@ test('a publish is read', () => {
   const p = s.poll();
   assert.strictEqual(p.seq, 1);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(p.active)), [{ uuid: 'cas-hyd-caution-r-hyd-sov-fail', priority: 1 }]);
+});
+
+// The client parses priority as a whole number; one missing or odd value must not lose the whole list.
+test('a priority that is not a whole number reads as status', () => {
+  const s = setup(true);
+  s.install();
+  s.publish([{ uuid: 'cas-a-caution-x', priority: undefined }, { uuid: 'cas-a-caution-y', priority: 1.5 }, { uuid: 'cas-a-caution-z', priority: 1 }]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s.poll().active.map(a => a.priority))), [3, 3, 1]);
+  assert.strictEqual(JSON.stringify(s.poll()).indexOf('null'), -1);
 });
 
 test('install twice keeps one subscription', () => {

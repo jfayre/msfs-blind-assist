@@ -70,6 +70,78 @@ public partial class MainForm
         }
     }
 
+    // The Global's CAS messages (G6K-7): the client reads the displayed list from a non-EFB view,
+    // the tracker (UI thread only) decides what is spoken, and Output Alt+E shows the list.
+    private CoherentGlobal6000CasClient? global6000CasClient;
+    private readonly Global6000CasTracker global6000CasTracker = new();
+    private Forms.Global6000.Global6000CasForm? global6000CasForm;
+    private System.Windows.Forms.Timer? global6000CasSummaryTimer;
+
+    /// <summary>Starts the CAS reader (idempotent): on load and on a switch to the Global.</summary>
+    private void StartGlobal6000Cas()
+    {
+        if (global6000CasClient != null) return;
+        global6000CasTracker.Reset();
+        var client = new CoherentGlobal6000CasClient();
+        client.Reconnected += () => SafeBeginInvoke(() =>
+        {
+            if (ReferenceEquals(global6000CasClient, client)) global6000CasTracker.Reset();
+        });
+        client.ListReceived += list => SafeBeginInvoke(() =>
+        {
+            if (ReferenceEquals(global6000CasClient, client)) OnGlobal6000CasList(list);
+        });
+        global6000CasClient = client;
+
+        global6000CasSummaryTimer = new System.Windows.Forms.Timer { Interval = 250 };
+        global6000CasSummaryTimer.Tick += (_, _) =>
+        {
+            if (global6000CasTracker.TakeSummary(DateTime.UtcNow) is { } summary) announcer.Announce(summary);
+        };
+        global6000CasSummaryTimer.Start();
+        client.Start();
+    }
+
+    /// <summary>Speaks each new message: a warning interrupts, the others queue. A level muted in Ctrl+M stays silent.</summary>
+    private void OnGlobal6000CasList(IReadOnlyList<(string Uuid, int Priority)> list)
+    {
+        var muted = Settings.SettingsManager.Current.Global6000DisabledMonitorVariablesSet;
+        foreach (var m in global6000CasTracker.Update(list, DateTime.UtcNow, level => muted.Contains(Global6000Cas.MuteKeyFor(level))))
+        {
+            if (m.Level == Global6000CasLevel.Warning) announcer.AnnounceImmediate(Global6000Cas.Line(m));
+            else announcer.Announce(Global6000Cas.Line(m));
+        }
+    }
+
+    /// <summary>Output Alt+E: the CAS messages window.</summary>
+    public void ShowGlobal6000CasWindow()
+    {
+        if (currentAircraft is not IniBuildsGlobal6000Definition) return;
+        hotkeyManager.ExitOutputHotkeyMode();
+        if (global6000CasClient == null)
+        {
+            announcer.AnnounceImmediate("CAS messages not available.");
+            return;
+        }
+        if (global6000CasForm == null || global6000CasForm.IsDisposed)
+            global6000CasForm = new Forms.Global6000.Global6000CasForm(
+                () => Global6000CasTracker.WindowText(global6000CasTracker.Current, global6000CasTracker.HasList));
+        global6000CasForm.ShowForm();
+    }
+
+    /// <summary>The window, the timer and the client, on a switch away from the Global and on exit.</summary>
+    private void DisposeGlobal6000Cas()
+    {
+        if (global6000CasForm is { IsDisposed: false } form) form.Dispose();
+        global6000CasForm = null;
+        global6000CasSummaryTimer?.Stop();
+        global6000CasSummaryTimer?.Dispose();
+        global6000CasSummaryTimer = null;
+        global6000CasClient?.Dispose();
+        global6000CasClient = null;
+        global6000CasTracker.Reset();
+    }
+
     private void IniBuildsGlobal6000MenuItem_Click(object? sender, EventArgs e)
     {
         SwitchAircraft(new IniBuildsGlobal6000Definition());

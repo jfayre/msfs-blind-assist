@@ -247,6 +247,10 @@ public partial class IniBuildsGlobal6000Definition
                 (parentForm as MainForm)?.ShowGlobal6000MonitorManagerDialog();
                 return true;
 
+            case HotkeyAction.ReadDisplayUpperECAM:   // Output Alt+E: the CAS messages window
+                (parentForm as MainForm)?.ShowGlobal6000CasWindow();
+                return true;
+
             case HotkeyAction.FCUSetAutopilot:
                 hotkeyManager.ExitInputHotkeyMode();
                 ShowTrackedWindow(

@@ -551,6 +551,10 @@ public partial class MainForm : Form
         if (currentAircraft?.AircraftCode == "HS_787")
             StartHS787IrsMonitor();
 
+        // The Global 6000's CAS messages are read continuously, so a caution is spoken as it posts.
+        if (currentAircraft is IniBuildsGlobal6000Definition)
+            StartGlobal6000Cas();
+
         // iFly 737 MAX8: start the shared-memory SDK bridge (independent of SimConnect —
         // it works whenever the sim + iFly plugin are running). Generic announcements
         // don't wait on SimConnect either — see StartIFlyAnnouncementGrace's call sites.
@@ -1472,6 +1476,7 @@ public partial class MainForm : Form
         global6000MonitorManagerForm = null;
         coherentMd11Efb?.Dispose();
         DisposeGlobal6000Efbs();
+        DisposeGlobal6000Cas();
 
         // Clean up 787 forms + the IRS / CAS Coherent clients
         hs787FMCForm?.Dispose();

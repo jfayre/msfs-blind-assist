@@ -1198,6 +1198,12 @@ public partial class MainForm
         else
             DisposeHS787Forms();
 
+        // The Global 6000's CAS reader runs while the Global is the aircraft; leaving it closes the socket.
+        if (newAircraft is IniBuildsGlobal6000Definition)
+            StartGlobal6000Cas();
+        else
+            DisposeGlobal6000Cas();
+
         // The iFly def owns the shared-memory SDK client — stop its poll and close the
         // mapping so it doesn't keep firing events at the new aircraft.
         if (oldAircraft is IFly737MAXDefinition oldIFly && oldAircraft != newAircraft)
