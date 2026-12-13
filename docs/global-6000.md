@@ -466,7 +466,17 @@ Four pieces, each where the one before cannot reach:
 
 The CAS agent's poll also carries the FMS state (`fms: {execPending, scratchpad, messages}`), which `Global6000FmsEvents` speaks: "Flight plan modified, EXEC to confirm", "FMS message: <text>", and the scratchpad reply once (not while the window is shown, which reads it as its own alert). The first state of a subscription is a baseline. Pinned by `fms-reader.test.js`, `fms-relay.test.js`, `du-loader.test.js`, `cas.test.js`, `Global6000FmsClientTests`, `Global6000FmsKeysTests`, `Global6000FmsEventsTests` and `Global6000DuBridgePackageTests`.
 
-Still to measure with a plan loaded: the legs page, VIA/TO lines and DEP/ARR pages, and whether a route line reads one line per leg.
+### Measured with a plan loaded
+
+Live, 2026-12-13, through BA's reader on display 4 (owner's go-ahead), SimBrief plan CYWG-CYYZ:
+
+- **SimBrief.** FPLN UPLINK, SIMBRIEF loads the plan into the SEC plan of the FMS the display shows (FMS 2), and raises `DL_FPLN_LOADED` ("DL FPLN LOADED") on that FMS. ACTIVATE SEC (a page key on the SEC plan) turns it into a MOD plan, sets `fms_modified_pending_exec_2` and shows an EXEC page key; EXEC (`pressKey('EXEC')`, the page key) makes it ACT on both FMSs, and `PERF_INIT_INVALID` follows.
+- **Route lines.** One via/to pair per leg, numbered across pages ("Leg 5 via" opens page 2), with an empty pair after the last leg; the arrival reads as `OTNIK.BOXUM7`. NEXT turns the page (`pressKey('NEXT')`, the keypad of the seat the display follows), and the reader's indices are new nodes on the new page. Capture: `fpln-sec-page2`.
+- **DEP/ARR.** The DEP_ARR key opens the DEPARTURES pop-up for the ACT plan (empty while ACT has no origin) over DEP PERF. Runways, departures and transitions are list items read as buttons; the chosen one has `fpln-setup-page__arrivals-row--selected` (`list-item--active` is only the highlight), read as ", selected". Capture: `departures-popup`.
+- **DEP PERF choices** are `.fms-seg-toggle` segments (selected `--active`), a third kind beside `.toggle-options`: a group is an element whose children hold one segment at most. Their names sit in header rows laid out by position, so `R.SEG_NAMES` names each group from its class (RWY CONDITION, SLATS/FLAPS, THRUST REV, ENG BLEED, OVERSPEED, APU, THRUST MODE); the 0/1/2 group's class says `trim-digits` but its header column is THRUST REV. Setting RWY CONDITION to WET and back worked live. Capture: `dep-perf-popup`.
+- **Stamps.** A reader evaluated over an older one found the older one's stamps on the nodes (two nodes with one index); the stamp now carries the reader's token (`R._token`), so a newer reader takes old stamps as none. The captures above still carry such stamps, which the tests rely on.
+
+Not yet measured: choosing a runway or procedure in the pop-up, the ARRIVALS side, ARR PERF, and typing an airway by hand.
 
 ## Waiting for the MFD project
 

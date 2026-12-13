@@ -285,6 +285,90 @@ test('refusedEntrySpeaksTheMessage: the FMS\'s refusal leads the next read, the 
 // A full read every time (a repeat read of an unchanged page answers `unchanged`).
 const fullRead = s => { s.R._lastSig = null; return s.scrape().elements; };
 
+// DEP PERF's choices are segment toggles (.fms-seg-toggle, the selected one --active), not
+// .toggle-options; their names sit in header rows the reader cannot place, so each group is named
+// from its own class (captured live 2026-12-13 with a SimBrief plan loaded).
+test('DEP PERF segment toggles read as named choices', () => {
+  const s = load('dep-perf-popup');
+  const els = s.scrape().elements;
+  const sel = name => els.find(e => e.controlType === 'select' && e.text === name);
+  const want = {
+    'RWY CONDITION': ['DRY', ['DRY', 'WET']],
+    'SLATS/FLAPS': ['OUT/6', ['OUT/0', 'OUT/6', 'OUT/16']],
+    'THRUST REV': ['2', ['0', '1', '2']],
+    'ENG BLEED': ['OPEN+PACKS', ['CLOSED', 'OPEN+PACKS', 'CAI', 'WCAI']],
+    'OVERSPEED': ['OFF', ['OFF', 'ON']],
+    'APU': ['OFF', ['OFF', 'ON']],
+    'THRUST MODE': ['NORM', ['NORM', 'FLEX']]
+  };
+  for (const name of Object.keys(want)) {
+    const e = sel(name);
+    assert.ok(e, name + ' is a choice');
+    assert.strictEqual(e.value, want[name][0], name);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(e.options)), want[name][1], name);
+  }
+  assert.ok(!els.some(e => e.kind === 'static' && /^DRY WET$|CLOSED OPEN\+PACKS/.test(e.text)), 'no bare segment text');
+});
+
+// A newer reader installed over an older one (a BA update) finds the older reader's stamps on the
+// display's nodes: it must number its own, never take two nodes for one index.
+test('stamps an earlier reader left are not this reader\'s', () => {
+  const s = load('init', d => {
+    const nodes = d.querySelectorAll('.mkp-input, .fms-soft-key, .fms-page-footer__sk');
+    nodes.forEach(n => n.setAttribute('data-g6k-fms-idx', '3'));
+  });
+  const els = s.scrape().elements;
+  const airport = els.find(e => e.text === 'AIRPORT');
+  const ids = els.map(e => e.idx);
+  assert.strictEqual(new Set(ids).size, ids.length, 'every index is unique');
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'sent');
+});
+
+// The DEP/ARR pop-up (CYWG, plan active, captured 2026-12-13): runways and procedures are buttons, and
+// the chosen one is marked by its row's --selected class (list-item--active is only the highlight).
+// The label says so; the key stays the bare name, so choosing one never rebuilds the button (FPD-5).
+test('the departures pop-up says which runway is chosen', () => {
+  const s = load('departures-popup');
+  const els = s.scrape().elements;
+  assert.strictEqual(els[0].text, 'DEPARTURES - CYWG ACT FPLN');
+  const rw13 = els.find(e => e.kind === 'button' && /^RW13/.test(e.text));
+  const rw18 = els.find(e => e.kind === 'button' && /^RW18/.test(e.text));
+  assert.strictEqual(rw13.text, 'RW13, selected');
+  assert.strictEqual(rw18.text, 'RW18');
+  assert.strictEqual(rw13.key, 'button:RW13');
+  assert.ok(els.some(e => e.kind === 'button' && e.text === 'GRZLY5'), 'the highlight alone is not a choice');
+});
+
+// The window reconciles controls by key: the repeated LOAD keys of INIT's sensor rows need one each.
+test('repeated buttons have keys of their own', () => {
+  const s = load('init');
+  const keys = s.scrape().elements.filter(e => e.kind === 'button').map(e => e.key);
+  assert.strictEqual(new Set(keys).size, keys.length);
+  assert.ok(keys.includes('button:LOAD, GNSS1'));
+});
+
+test('choosing a segment presses it', () => {
+  const s = load('dep-perf-popup');
+  const rc = s.scrape().elements.find(e => e.text === 'RWY CONDITION' && e.controlType === 'select');
+  assert.strictEqual(s.R.setValue(rc.idx, 'WET'), 'ok');
+  assert.strictEqual(s.clicks.length, 1);
+  assert.strictEqual(s.clicks[0].el.closest('.fms-seg-toggle').textContent.trim(), 'WET');
+  assert.strictEqual(s.R.setValue(rc.idx, 'SLUSH'), 'no such option');
+});
+
+// The loaded plan's second page (SimBrief, CYWG-CYYZ in SEC): legs number on from page 1, one via and
+// one to per leg, and the next empty leg is the pair to type an airway and fix in.
+test('the plan\'s second page continues the leg numbers', () => {
+  const s = load('fpln-sec-page2');
+  const els = s.scrape().elements;
+  const f = t => els.find(e => e.text === t);
+  assert.strictEqual(f('Leg 5 to').value, 'AGLIN');
+  assert.strictEqual(f('Leg 7 via').value, 'OTNIK.BOXUM7');
+  assert.strictEqual(f('Leg 8 via').controlType, 'text');
+  assert.strictEqual(f('Leg 8 via').value, '');
+  assert.ok(els.some(e => e.text === 'Page 2 of 2'));
+});
+
 test('a second identical refusal after another entry is a new alert', () => {
   const s = load('init');
   const refuse = () => s.deliver('mkp_scratchpad_display_pilot', { text: 'CYUX', armed: false, message: 'NOT IN DATA BASE', line: '' });
@@ -315,7 +399,7 @@ test('a message still showing from before an entry the FMS accepts is not a new 
 // keeps its node and its stamp; a press on it must still be refused, never land on the other leg.
 const pageNumber = s => s.d.querySelector('.submenu-fms-host .paginator-field .mkp-input-value') ||
   s.d.querySelector('.paginator-field .mkp-input-value');
-const fieldEl = (s, idx) => s.d.querySelector('[data-g6k-fms-idx="' + idx + '"]');
+const fieldEl = (s, idx) => s.R.stamped(idx);
 
 test('a field after a page turn that reused its node is stale', () => {
   const s = load('init');

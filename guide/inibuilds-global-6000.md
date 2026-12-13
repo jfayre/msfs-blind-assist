@@ -178,15 +178,23 @@ Plan the flight on SimBrief first. Then, in the FMS window:
 
 1. Choose **FPLN SETUP** in the Page list.
 2. Press **FPLN UPLINK**. A pop-up opens with two buttons: **MSFS EFB**, which pulls the route staged on the simulator's own tablet, and **SIMBRIEF**, which pulls your latest SimBrief flight plan.
-3. Press **SIMBRIEF**. The route loads into the plan.
-4. Press **Alt+E** (EXEC) to make it the active flight plan.
+3. Press **SIMBRIEF**. You hear *"FMS message: DL FPLN LOADED"*. The flight plan goes into the **secondary** plan, not the active one.
+4. To check it, choose **SEC** in the Plan list. The page then reads the origin, destination, cruise level and alternate, and the route one leg at a time: *"Leg 1 via: DIRECT"*, *"Leg 1 to: RORMA"*, and so on, with the arrival as for example *"Leg 7 via: OTNIK.BOXUM7"*. A long route has two pages; Page Down shows the rest.
+5. Press **ACTIVATE SEC**, at the bottom of the page. You hear *"Flight plan modified, EXEC to confirm"*.
+6. Press **Alt+E** (EXEC). The plan becomes the active one, and the Plan list says ACT.
 
 ### Typing a Route by Hand {#g6k-fms-route}
 
 1. On **FPLN SETUP**, type the departure airport in **ORIG** and the destination in **DEST**, each followed by Enter, and your cruise level in **CRZ ALT**.
-2. The route lines below, **Leg 1 via** and **Leg 1 to**, become edit fields once the plan has an origin. Type an airway in the via field and the fix where you leave it in the to field, or leave via empty and type a fix to fly direct to it. The next leg's fields follow.
-3. Choose departure and arrival procedures with **Alt+A** (DEP/ARR).
+2. The route lines below, **Leg 1 via** and **Leg 1 to**, become edit fields once the plan has an origin. Type an airway in the via field and the fix where you leave it in the to field, or leave via empty and type a fix to fly direct to it. After the last leg there is always an empty pair, such as **Leg 8 via** and **Leg 8 to**, for the next one.
+3. Choose departure and arrival procedures with **Alt+A** (DEP/ARR), described below.
 4. Press **Alt+E** (EXEC).
+
+### Departures, Arrivals and Takeoff Data {#g6k-fms-dep-arr}
+
+**Alt+A** (DEP/ARR) opens the **DEPARTURES** pop-up for the active plan's origin, over the **DEP PERF** page. It lists the runways, then the departures, then the transitions, each as a button; the chosen ones say so, for example *"RW13, selected"*. **ARRIVALS** switches to the destination's arrivals, and **Close** closes the pop-up.
+
+**DEP PERF**, the takeoff data page, has edit fields for the airfield (OAT, wind, QNH, runway length and the others) and choices you set from a list: **RWY CONDITION** (DRY or WET), **SLATS/FLAPS**, **THRUST REV**, **ENG BLEED**, **OVERSPEED**, **APU** and **THRUST MODE** (NORM or FLEX). Then come V1, VR, V2, the takeoff weight and VFTO.
 
 ### What You Hear Without the Window {#g6k-fms-announcements}
 

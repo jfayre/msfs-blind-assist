@@ -107,12 +107,16 @@
 
   // An element keeps its idx while it lives, so an unchanged page reads unchanged and an index
   // the pilot holds still means the same control; a re-rendered element gets a new one.
+  // The stamp is "<this reader's token>:<idx>": a newer reader installed over an older one (a BA update)
+  // takes the older one's stamps as none, so two nodes never share an index.
+  R._token = new Date().getTime().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
   R.stamp = function (node) {
     var v = node.getAttribute(R.ATTR);
-    if (v) return parseInt(v, 10);
-    node.setAttribute(R.ATTR, String(++R._idx));
+    if (v && v.indexOf(R._token + ':') === 0) return parseInt(v.substring(R._token.length + 1), 10);
+    node.setAttribute(R.ATTR, R._token + ':' + (++R._idx));
     return R._idx;
   };
+  R.stamped = function (idx) { return document.querySelector('[' + R.ATTR + '="' + R._token + ':' + idx + '"]'); };
   R.synth = function (key) { if (!R._synth[key]) R._synth[key] = ++R._idx; return R._synth[key]; };
 
   // ---------------------------------------------------------------------------------
@@ -280,6 +284,7 @@
     if (R.hasClass(el, 'fpln-setup-page__viato-header-persistent-mount')) return;   // the route header, twice
     if (R.hasClass(el, 'mkp-input')) { this.field(el); return; }
     if (R.hasClass(el, 'toggle-options')) { this.choice(el); return; }
+    if (R.isSegGroup(el)) { this.segChoice(el); return; }
     if (R.isButton(el)) { this.button(el); return; }
 
     var row = R.isRow(el);
@@ -341,6 +346,55 @@
     this.add(el, { controlType: 'select', text: name, value: c.value, options: c.options, key: 'choice:' + name, role: 'choice', name: name });
   };
 
+  // The second kind of choice (DEP PERF, measured 2026-12-13): separate .fms-seg-toggle segments, the
+  // selected one --active, in a group whose children hold at most one segment each (the engine bleed
+  // group wraps each segment in a cell). A row holding two groups is not a group.
+  R.isSegGroup = function (el) {
+    if (R.hasClass(el, 'fms-seg-toggle')) return false;
+    var segs = el.querySelectorAll('.fms-seg-toggle');
+    if (segs.length < 2) return false;
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      var n = c.querySelectorAll('.fms-seg-toggle').length + (R.hasClass(c, 'fms-seg-toggle') ? 1 : 0);
+      if (n > 1) return false;
+    }
+    return true;
+  };
+  // Their names sit in header rows laid out above them by position, which a reader without layout
+  // cannot pair, so a group is named from its own class: the display's header words, matched to each
+  // group by the order the headers list them (DEP PERF, 2026-12-13). The 0/1/2 group's class says
+  // "trim-digits", but its header column is THRUST REV (TRIM is a read-out beside it).
+  R.SEG_NAMES = [
+    ['dep-perf-page__overspeed-toggle', 'OVERSPEED'],
+    ['dep-perf-page__multi-toggle--outflaps', 'SLATS/FLAPS'],
+    ['dep-perf-page__multi-toggle--trim-digits', 'THRUST REV'],
+    ['dep-perf-page__eng-bleed-toggle', 'ENG BLEED'],
+    ['dep-perf-page__rwy-cond-toggle--norm-flex', 'THRUST MODE'],
+    ['dep-perf-page__rwy-cond-toggle--off-on', 'APU'],
+    ['dep-perf-page__clb-grad-toggle', 'CLB GRAD UNITS'],
+    ['dep-perf-page__rwy-cond-toggle', 'RWY CONDITION']
+  ];
+  R.segName = function (el) {
+    for (var i = 0; i < R.SEG_NAMES.length; i++) if (R.hasClass(el, R.SEG_NAMES[i][0])) return R.SEG_NAMES[i][1];
+    var t = R.cls(el).split(/\s+/);
+    for (var j = 0; j < t.length; j++) {
+      var m = /__([a-z0-9-]+?)-toggle(--[a-z0-9-]+)?$/.exec(t[j]);
+      if (m) return R.upper(m[1]);
+    }
+    return '';
+  };
+  Walk.prototype.segChoice = function (el) {
+    var name = R.segName(el) || this.labelFor(true) || 'Choice';
+    this.flush();
+    var segs = el.querySelectorAll('.fms-seg-toggle'), opts = [], value = '';
+    for (var i = 0; i < segs.length; i++) {
+      var lab = R.textOf(segs[i].querySelector('.fms-seg-toggle__label') || segs[i]);
+      if (R.hasClass(segs[i], 'fms-seg-toggle--active')) value = lab;
+      opts.push(R.isDisabled(segs[i]) ? lab + ', unavailable' : lab);
+    }
+    this.add(el, { controlType: 'select', text: name, value: value, options: opts, key: 'choice:' + name, role: 'seg', name: name });
+  };
+
   R.readChoice = function (el) {
     var items = el.querySelectorAll('.toggle-options__item');
     var opts = [], value = '';
@@ -358,7 +412,11 @@
     this.flush();
     var dis = R.isDisabled(el);
     var f = this.frame();
-    this.add(el, { kind: 'button', clickable: !dis, disabled: dis, text: dis ? t + ', unavailable' : t,
+    // A list's chosen item (the DEP/ARR runways and procedures) carries a --selected class; the key stays
+    // the bare name, so choosing it never rebuilds the button under the pilot's focus.
+    var sel = R.classEnds(el, '--selected');
+    this.add(el, { kind: 'button', clickable: !dis, disabled: dis,
+                   text: t + (sel ? ', selected' : '') + (dis ? ', unavailable' : ''), key: 'button:' + t,
                    role: 'button', rowLabel: f.root ? '' : (f.lastLabel || R.firstLabel(f.el)) });
   };
 
@@ -370,7 +428,7 @@
     for (i = 0; i < els.length; i++) {
       e = els[i];
       var k = e.kind + '|' + e.text;
-      if (e.kind === 'button' && count[k] > 1 && e.rowLabel) e.text = e.text + ', ' + e.rowLabel;
+      if (e.kind === 'button' && count[k] > 1 && e.rowLabel) { e.text = e.text + ', ' + e.rowLabel; if (e.key) e.key = e.key + ', ' + e.rowLabel; }
       else if (e.controlType && count[k] > 1) {
         seen[k] = (seen[k] || 0) + 1;
         if (seen[k] > 1) { e.text = e.text + ' ' + seen[k]; e.key = e.key + ':' + seen[k]; }
@@ -378,6 +436,13 @@
       delete e.rowLabel;
       delete e.role;
       delete e.name;
+    }
+    // The window reconciles by key: a button key still shared (no row label to tell them apart) is numbered.
+    var used = {};
+    for (i = 0; i < els.length; i++) {
+      e = els[i];
+      if (e.kind !== 'button' || !e.key) continue;
+      if (used[e.key]) { used[e.key]++; e.key = e.key + ':' + used[e.key]; } else used[e.key] = 1;
     }
     return els;
   };
@@ -524,7 +589,7 @@
   R.target = function (idx) {
     var t = R._latest[idx];
     if (!t || !t.el) return t ? { refusal: 'not a control' } : { refusal: 'stale' };
-    var el = document.querySelector('[' + R.ATTR + '="' + idx + '"]');
+    var el = R.stamped(idx);
     if (!el || el !== t.el) return { refusal: 'stale' };
     if (R.rowText(el) !== t.row) return { refusal: 'stale' };
     if (R._prevRows.hasOwnProperty(idx) && R._prevRows[idx] !== t.row) return { refusal: 'stale' };
@@ -556,6 +621,7 @@
     try {
       if (t.role === 'page') return R.pickItem(t.el.querySelectorAll('.combo-box__item'), text);
       if (t.role === 'choice') return R.pickItem(t.el.querySelectorAll('.toggle-options__item'), text, '.toggle-options__item-label');
+      if (t.role === 'seg') return R.pickItem(t.el.querySelectorAll('.fms-seg-toggle'), text, '.fms-seg-toggle__label');
       if (t.role === 'locked') return 'unavailable';
       if (t.role !== 'field') return 'not a field';
       if (R.isDisabled(t.el)) return 'unavailable';
