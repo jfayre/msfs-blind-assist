@@ -1,0 +1,89 @@
+using MSFSBlindAssist.Patching;
+using Xunit;
+
+namespace MSFSBlindAssist.Tests.Global6000;
+
+/// <summary>
+/// BA's display reader package for the Global (the loader, package version 2): installed into the
+/// simulator's Community folder on the pilot's yes, replaced whole when BA ships a newer version.
+/// </summary>
+public class Global6000DuBridgePackageTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "g6k-du-" + Guid.NewGuid().ToString("N"));
+    private string Community => Path.Combine(_root, "Community");
+    private string Source => Path.Combine(_root, "source");
+    private string Installed => Path.Combine(Community, Global6000DuBridgePackage.FolderName);
+
+    public Global6000DuBridgePackageTests()
+    {
+        Directory.CreateDirectory(Community);
+        string agentDir = Path.Combine(Source, "html_ui", "pages", "vcockpit", "instruments", "msfsba-g6000");
+        Directory.CreateDirectory(agentDir);
+        File.WriteAllText(Path.Combine(agentDir, "msfsba-g6000-du-agent.js"), "// loader");
+        File.WriteAllText(Path.Combine(Source, "manifest.json"), "{}");
+        File.WriteAllText(Path.Combine(Source, Global6000DuBridgePackage.VersionFileName), "2\n");
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public void MissingFolder_IsMissing()
+        => Assert.Equal(Global6000DuBridgePackage.PackageState.Missing, Global6000DuBridgePackage.GetState(Community));
+
+    [Fact]
+    public void ThePrototype_WithNoVersionFile_IsOutdated()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, "manifest.json"), "{}");
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Outdated, Global6000DuBridgePackage.GetState(Community));
+    }
+
+    [Fact]
+    public void OlderVersionFile_IsOutdated()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, Global6000DuBridgePackage.VersionFileName), "1");
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Outdated, Global6000DuBridgePackage.GetState(Community));
+    }
+
+    [Fact]
+    public void Install_ReplacesTheWholeFolder()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, "stray-from-the-prototype.js"), "old");
+
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source));
+
+        Assert.False(File.Exists(Path.Combine(Installed, "stray-from-the-prototype.js")));
+        Assert.True(File.Exists(Path.Combine(Installed, "html_ui", "pages", "vcockpit", "instruments", "msfsba-g6000", "msfsba-g6000-du-agent.js")));
+    }
+
+    [Fact]
+    public void Install_LeavesTheCurrentVersion()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Current, Global6000DuBridgePackage.GetState(Community));
+    }
+
+    [Fact]
+    public void Install_WritesALayoutListingEveryFileButItself()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source));
+        string layout = File.ReadAllText(Path.Combine(Installed, "layout.json"));
+        Assert.Contains("\"html_ui/pages/vcockpit/instruments/msfsba-g6000/msfsba-g6000-du-agent.js\"", layout);
+        Assert.Contains("\"manifest.json\"", layout);
+        Assert.DoesNotContain("layout.json\"", layout.Replace("\"path\"", ""));
+    }
+
+    [Fact]
+    public void Install_WithNoSource_FailsAndLeavesTheOldPackage()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, "keep.txt"), "x");
+        Assert.False(Global6000DuBridgePackage.Install(Community, Path.Combine(_root, "nowhere")));
+        Assert.True(File.Exists(Path.Combine(Installed, "keep.txt")));
+    }
+}

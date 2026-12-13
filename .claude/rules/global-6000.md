@@ -8,6 +8,8 @@ paths:
   - "MSFSBlindAssist/Resources/coherent-g6000-efb-agent.js"
   - "MSFSBlindAssist/Resources/coherent-g6000-cas-agent.js"
   - "MSFSBlindAssist/SimConnect/CoherentGlobal6000CasClient.cs"
+  - "MSFSBlindAssist/Patching/Global6000*.cs"
+  - "MSFSBlindAssist/Resources/G6000DuBridge/**"
   - "tools/g6000-efb-test/**"
 ---
 # iniBuilds Global 6000 rules
