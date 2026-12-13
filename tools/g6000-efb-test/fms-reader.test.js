@@ -1,0 +1,363 @@
+'use strict';
+// BA's FMS reader for the Global's pedestal display (display 4), sent to the display by BA's loader
+// and run there. Fixtures: the display's own pane, captured live 2026-12-13 (capture-du.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const READER = process.env.G6K_FMS_READER || path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-g6000-fms-reader.js');
+
+function load(name, mutate) {
+  const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'fms-' + name + '.html'), 'utf8');
+  const dom = new JSDOM(html, { runScripts: 'outside-only' });
+  const w = dom.window;
+  const d = w.document;
+  if (mutate) mutate(d);
+
+  const pubs = [];
+  const handlers = {};
+  d.body.eventBus = {
+    getSubscriber() { return { on(topic) { return { handle(fn) { (handlers[topic] = handlers[topic] || []).push(fn); return { destroy() {} }; } }; } }; },
+    getPublisher() { return { pub(topic, value) { pubs.push({ topic, value: JSON.parse(JSON.stringify(value)) }); } }; }
+  };
+  const clicks = [];
+  d.addEventListener('click', e => clicks.push({ el: e.target, afterPubs: pubs.length }), true);
+
+  const R = w.eval(fs.readFileSync(READER, 'utf8'));
+  const scrape = () => JSON.parse(R.scrape());
+  const deliver = (topic, value) => (handlers[topic] || []).forEach(fn => fn(value));
+  const find = (els, text) => els.find(e => e.text === text);
+  return { w, d, R, scrape, deliver, pubs, clicks, find };
+}
+
+const texts = els => els.map(e => e.text);
+
+test('the reader reports its version and its functions', () => {
+  const s = load('init');
+  assert.strictEqual(s.R.version, 1);
+  ['scrape', 'clickElement', 'setValue', 'deleteValue'].forEach(f => assert.strictEqual(typeof s.R[f], 'function'));
+});
+
+test('initPageReadsInOrder: the page menu, then the page from the top', () => {
+  const s = load('init');
+  const r = s.scrape();
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.page, 'INIT');
+  const els = r.elements;
+  assert.strictEqual(els[0].controlType, 'select');
+  assert.strictEqual(els[0].text, 'Page');
+  assert.strictEqual(els[0].value, 'INIT');
+  assert.ok(els[0].options.indexOf('FPLN SETUP') >= 0);
+  const t = texts(els);
+  const st = t.indexOf('STATUS');
+  assert.ok(st > 0, 'STATUS is read');
+  assert.strictEqual(t[st + 1], 'UTC: 20:27');
+  assert.strictEqual(t[st + 2], 'DATE: 13DEC26');
+  const airport = s.find(els, 'AIRPORT');
+  assert.ok(airport, 'the AIRPORT field is named by its row');
+  assert.strictEqual(airport.controlType, 'text');
+  assert.strictEqual(airport.value, '');
+  assert.strictEqual(airport.disabled, false);
+  // A label that names a field is not read again as a line of its own.
+  assert.strictEqual(t.filter(x => x === 'AIRPORT').length, 1);
+});
+
+test('a position row reads as one line, and its LOAD key says which row', () => {
+  const els = load('init').scrape().elements;
+  const t = texts(els);
+  assert.ok(t.indexOf('GNSS1: N45°28.04 W073°44.09') >= 0, t.join(' | '));
+  assert.ok(t.indexOf('LOAD, GNSS1') >= 0);
+  assert.strictEqual(t.indexOf('LOAD'), -1, 'a repeated key never reads alone');
+  assert.ok(t.indexOf('MORE') >= 0, 'a key used once keeps its own name');
+});
+
+test('toggleReadsAsOneSelect: a YES/NO choice is one select, the selected item its value', () => {
+  const els = load('init').scrape().elements;
+  const inc = els.find(e => e.text === 'GNSS1 INCLUDE');
+  assert.ok(inc, texts(els).join(' | '));
+  assert.strictEqual(inc.controlType, 'select');
+  assert.strictEqual(inc.value, 'YES');
+  assert.deepStrictEqual(inc.options, ['YES', 'NO']);
+  assert.strictEqual(texts(els).indexOf('YES'), -1, 'the items are never lines of their own');
+});
+
+test('a choice with a greyed item names it unavailable', () => {
+  const els = load('fpln-setup').scrape().elements;
+  const act = els.find(e => e.text === 'ACT');
+  assert.ok(act && act.controlType === 'select', texts(els).join(' | '));
+  assert.strictEqual(act.value, 'FPLN');
+  assert.deepStrictEqual(act.options, ['FPLN', 'DEST2, unavailable', 'DEST3, unavailable', 'DEST4, unavailable']);
+});
+
+test('fields are named by their label, and a field with its own kind adds it', () => {
+  const els = load('fpln-setup').scrape().elements;
+  const t = texts(els);
+  ['ORIG', 'DEST', 'CRZ ALT', 'ETD', 'ALTN', 'ALTN CRZ ALT', 'CLB WIND', 'CRZ WIND', 'CRZ ISA DEVIATION', 'DES WIND']
+    .forEach(n => assert.ok(els.find(e => e.text === n && e.controlType === 'text'), n + ' in ' + t.join(' | ')));
+});
+
+test('a read-only field reads as a line with its value', () => {
+  const t = texts(load('fpln-setup').scrape().elements);
+  assert.ok(t.indexOf('SNSD FMS: 5675') >= 0, t.join(' | '));
+});
+
+test('a field showing its entry template reads as empty', () => {
+  const etd = load('fpln-setup').scrape().elements.find(e => e.text === 'ETD');
+  assert.strictEqual(etd.value, '');
+});
+
+test('the page menu and the plan choice lead, the page number only when there are pages', () => {
+  const els = load('fpln-setup').scrape().elements;
+  assert.strictEqual(els[0].text, 'Page');
+  assert.strictEqual(els[0].value, 'FPLN SETUP');
+  assert.strictEqual(els[1].text, 'Plan');
+  assert.strictEqual(els[1].value, 'ACT');
+  assert.deepStrictEqual(els[1].options, ['ACT', 'SEC']);
+  assert.ok(!texts(els).some(x => /^Page \d+ of/.test(x)), 'one page: no page number');
+});
+
+function routeRows(d) {
+  // The FPLN SETUP route as it reads with a plan: the empty row's fields enabled and filled, twice.
+  const row = Array.prototype.find.call(d.querySelectorAll('.fpln-setup-page__row--viato'), r => r.querySelector('.fpln-setup-page__via-input'));
+  const disc = row.querySelector('.fpln-setup-page__discontinuity-cell');
+  disc.parentNode.removeChild(disc);
+  const fill = (r, via, to) => {
+    r.querySelectorAll('.mkp-input').forEach(i => i.classList.remove('mkp-input--disabled'));
+    r.querySelector('.fpln-setup-page__via-input .mkp-input-value').textContent = via;
+    r.querySelector('.fpln-setup-page__to-input .mkp-input-value').textContent = to;
+  };
+  fill(row, 'J500', 'YOW');
+  const second = row.cloneNode(true);
+  fill(second, 'DCT', 'YYZ');
+  row.parentNode.insertBefore(second, row.nextSibling);
+  const third = second.cloneNode(true);
+  fill(third, '', '');
+  third.querySelector('table').appendChild(disc);
+  second.parentNode.insertBefore(third, second.nextSibling);
+}
+
+test('viaToFieldsAreNamedByLeg: each VIA and TO cell is a field named by its leg', () => {
+  const els = load('fpln-setup', routeRows).scrape().elements;
+  const f = n => els.find(e => e.text === n && e.controlType === 'text');
+  assert.strictEqual(f('Leg 1 via').value, 'J500');
+  assert.strictEqual(f('Leg 1 to').value, 'YOW');
+  assert.strictEqual(f('Leg 2 via').value, 'DCT');
+  assert.strictEqual(f('Leg 2 to').value, 'YYZ');
+  assert.ok(f('Leg 3 via'));
+});
+
+test('a discontinuity reads as a line where it falls in the route', () => {
+  const t = texts(load('fpln-setup', routeRows).scrape().elements);
+  const i = t.indexOf('DISCONTINUITY');
+  assert.ok(i > t.indexOf('Leg 3 to'), t.join(' | '));
+});
+
+test('footerKeysComeLast: "Page keys", then the shown keys only', () => {
+  const els = load('init').scrape().elements;
+  const h = els.findIndex(e => e.kind === 'heading' && e.text === 'Page keys');
+  assert.ok(h > 0);
+  assert.deepStrictEqual(texts(els.slice(h + 1)), ['DEFAULTS', 'IDX', 'MSG', 'FPLN SETUP']);
+  els.slice(h + 1).forEach(e => assert.strictEqual(e.kind, 'button'));
+});
+
+test('the footer\'s own field reads under the page keys', () => {
+  const els = load('fpln-setup').scrape().elements;
+  const h = els.findIndex(e => e.text === 'Page keys');
+  const after = texts(els.slice(h + 1));
+  assert.ok(after.indexOf('COPY TO SEC') >= 0);
+  assert.strictEqual(after.indexOf('ACTIVATE SEC'), -1, 'a hidden key is left out');
+  assert.ok(after.indexOf('OFFSET: empty') >= 0 || els.slice(h + 1).some(e => e.text === 'OFFSET'), after.join(' | '));
+});
+
+test('indexPopupReadsFirst: the open INDEX leads, its greyed items unavailable', () => {
+  const els = load('index-popup').scrape().elements;
+  assert.strictEqual(els[0].kind, 'heading');
+  assert.strictEqual(els[0].text, 'INDEX');
+  const arr = els.find(e => e.text === 'ARRIVALS..., unavailable');
+  assert.ok(arr, texts(els).join(' | '));
+  assert.strictEqual(arr.kind, 'button');
+  assert.strictEqual(arr.disabled, true);
+  const near = els.find(e => e.text === 'NEAREST ARPTS...');
+  assert.strictEqual(near.disabled, false);
+  assert.ok(els.indexOf(near) < els.findIndex(e => e.text === 'Page'), 'the pop-up comes before the page');
+});
+
+test('a pop-up\'s unlabelled close key reads as Close', () => {
+  const els = load('uplink-popup').scrape().elements;
+  assert.strictEqual(els[0].text, 'FPLN UPLINK');
+  const t = texts(els);
+  assert.ok(t.indexOf('Close') > 0);
+  assert.ok(t.indexOf('Pull latest OFP from SimBrief.com') < t.indexOf('SIMBRIEF'));
+});
+
+test('disabledButtonIsNotClicked', () => {
+  const s = load('index-popup');
+  const arr = s.scrape().elements.find(e => e.text === 'ARRIVALS..., unavailable');
+  assert.strictEqual(s.R.clickElement(arr.idx), 'unavailable');
+  assert.strictEqual(s.clicks.length, 0);
+});
+
+test('a press clicks the element once', () => {
+  const s = load('index-popup');
+  const fix = s.scrape().elements.find(e => e.text === 'FIX...');
+  assert.strictEqual(s.R.clickElement(fix.idx), 'ok');
+  assert.strictEqual(s.clicks.length, 1);
+  assert.strictEqual(s.clicks[0].el.textContent.trim(), 'FIX...');
+});
+
+test('staleIndexIsRefused: an index the latest read did not give is never pressed', () => {
+  const s = load('index-popup');
+  const fix = s.scrape().elements.find(e => e.text === 'FIX...');
+  const modal = s.d.querySelector('.fms-index-modal');
+  modal.parentNode.replaceChild(modal.cloneNode(true), modal);   // the display re-rendered
+  assert.strictEqual(s.R.clickElement(fix.idx), 'stale');
+  assert.strictEqual(s.clicks.length, 0);
+});
+
+test('an index from before a re-read of a page where the element went away is stale', () => {
+  const s = load('index-popup');
+  const fix = s.scrape().elements.find(e => e.text === 'FIX...');
+  const modal = s.d.querySelector('.fms-index-modal');
+  modal.parentNode.removeChild(modal);
+  s.scrape();
+  assert.strictEqual(s.R.clickElement(fix.idx), 'stale');
+});
+
+test('an unchanged page reads as unchanged, its indexes kept', () => {
+  const s = load('init');
+  const a = s.scrape();
+  const b = s.scrape();
+  assert.strictEqual(b.unchanged, true);
+  const airport = a.elements.find(e => e.text === 'AIRPORT');
+  assert.strictEqual(s.R.clickElement(airport.idx), 'ok');
+});
+
+test('entryClearsALeftoverScratchpad: clear the line, type, then click the field', () => {
+  const s = load('init');
+  s.deliver('mkp_scratchpad_display_pilot', { text: 'ABC', armed: false, message: null, line: 'ABC' });
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'sent');
+  assert.deepStrictEqual(s.pubs.map(p => p.value), [
+    { side: 'pilot', kind: 'clrLine' },
+    { side: 'pilot', kind: 'append', char: 'C' },
+    { side: 'pilot', kind: 'append', char: 'Y' },
+    { side: 'pilot', kind: 'append', char: 'U' },
+    { side: 'pilot', kind: 'append', char: 'L' }
+  ]);
+  s.pubs.forEach(p => assert.strictEqual(p.topic, 'mkp_scratchpad_line_edit'));
+  assert.strictEqual(s.clicks.length, 1);
+  assert.strictEqual(s.clicks[0].afterPubs, 5, 'the click comes after the typing');
+  assert.ok(s.clicks[0].el.closest('.mkp-input'));
+});
+
+test('typing goes to the side the display\'s clicks count for', () => {
+  const s = load('init', d => d.querySelector('.mfw-pane').setAttribute('data-mkp-mouse-side', 'copilot'));
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  s.R.setValue(airport.idx, 'KJFK');
+  s.pubs.forEach(p => assert.strictEqual(p.value.side, 'copilot'));
+});
+
+test('a read-only or greyed field takes no entry', () => {
+  const s = load('fpln-setup', routeRows);
+  const els = s.scrape().elements;
+  const snsd = els.find(e => e.text === 'SNSD FMS: 5675');
+  assert.strictEqual(s.R.setValue(snsd.idx, '1'), 'unavailable');
+  assert.strictEqual(s.pubs.length, 0);
+});
+
+test('refusedEntrySpeaksTheMessage: the FMS\'s refusal leads the next read, the field unchanged', () => {
+  const s = load('init');
+  s.scrape();
+  s.deliver('mkp_scratchpad_display_pilot', { text: 'CYUX', armed: false, message: 'NOT IN DATA BASE', line: 'NOT IN DATA BASE' });
+  const els = s.scrape().elements;
+  assert.strictEqual(els[0].kind, 'alert');
+  assert.strictEqual(els[0].live, 'assertive');
+  assert.strictEqual(els[0].text, 'NOT IN DATA BASE');
+  assert.strictEqual(els.find(e => e.text === 'AIRPORT').value, '');
+  s.deliver('mkp_scratchpad_display_pilot', { text: '', armed: false, message: null, line: '' });
+  assert.notStrictEqual(s.scrape().elements[0].kind, 'alert');
+});
+
+test('the other side\'s message is not this display\'s', () => {
+  const s = load('init');
+  s.deliver('mkp_scratchpad_display_copilot', { text: '', armed: false, message: 'INVALID ENTRY', line: '' });
+  assert.notStrictEqual(s.scrape().elements[0].kind, 'alert');
+});
+
+test('delete arms the side\'s delete, then clicks the field', () => {
+  const s = load('init');
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  assert.strictEqual(s.R.deleteValue(airport.idx), 'sent');
+  assert.deepStrictEqual(s.pubs.map(p => [p.topic, p.value]), [['mkp_scratchpad_delete_armed_pilot', true]]);
+  assert.strictEqual(s.clicks.length, 1);
+});
+
+test('a field the FMS cannot delete is refused', () => {
+  // Every field shown on this capture deletes; the INIT AIRPORT field stands in for one that does not.
+  const s = load('init', d => {
+    const td = Array.prototype.find.call(d.querySelectorAll('td'), x => x.textContent.trim() === 'AIRPORT');
+    td.parentNode.querySelector('.mkp-input').classList.remove('mkp-input--deletes');
+  });
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  assert.strictEqual(s.R.deleteValue(airport.idx), 'cannot delete');
+  assert.strictEqual(s.pubs.length, 0);
+});
+
+test('a page picked from the page menu clicks its item', () => {
+  const s = load('init');
+  const page = s.scrape().elements[0];
+  assert.strictEqual(s.R.setValue(page.idx, 'FPLN SETUP'), 'ok');
+  assert.strictEqual(s.clicks.length, 1);
+  assert.strictEqual(s.clicks[0].el.textContent.trim(), 'FPLN SETUP');
+  assert.strictEqual(s.R.setValue(page.idx, 'NOWHERE'), 'no such option');
+});
+
+test('a choice is set by clicking its item, never a greyed one', () => {
+  const s = load('fpln-setup');
+  const els = s.scrape().elements;
+  const act = els.find(e => e.text === 'ACT');
+  assert.strictEqual(s.R.setValue(act.idx, 'DEST2'), 'unavailable');
+  assert.strictEqual(s.R.setValue(act.idx, 'DEST2, unavailable'), 'unavailable');
+  const inc = load('init');
+  const g = inc.scrape().elements.find(e => e.text === 'GNSS1 INCLUDE');
+  assert.strictEqual(inc.R.setValue(g.idx, 'NO'), 'ok');
+  assert.strictEqual(inc.clicks[0].el.textContent.trim(), 'NO');
+});
+
+test('notFmsOffersShowFms: the pane on another window says so and offers the FMS', () => {
+  const s = load('init', d => {
+    d.querySelector('.m-button .list-item--active').classList.remove('list-item--active');
+    d.querySelectorAll('.m-button .dropdown-menu__item')[0].classList.add('list-item--active');
+  });
+  const r = s.scrape();
+  assert.strictEqual(r.page, 'MAP');
+  assert.strictEqual(r.elements.length, 2);
+  assert.strictEqual(r.elements[0].kind, 'alert');
+  assert.strictEqual(r.elements[0].text, 'The pedestal display is showing MAP, not the FMS.');
+  assert.strictEqual(r.elements[1].text, 'Show FMS');
+  assert.strictEqual(s.R.clickElement(r.elements[1].idx), 'ok');
+  assert.strictEqual(s.clicks[0].el.textContent.trim(), 'FMS');
+});
+
+test('of two panes, the one showing the FMS is read', () => {
+  const s = load('init', d => {
+    const pane = d.querySelector('.mfw-pane');
+    const other = pane.cloneNode(true);
+    other.setAttribute('data-area', 'display-area-2');
+    other.querySelector('.m-button .list-item--active').classList.remove('list-item--active');
+    other.querySelectorAll('.m-button .dropdown-menu__item')[0].classList.add('list-item--active');
+    other.querySelector('.fms-page-section.active .fms-init-page__utc .fms-init-page__value').textContent = '99:99';
+    pane.parentNode.insertBefore(other, pane);
+  });
+  const t = texts(s.scrape().elements);
+  assert.ok(t.indexOf('UTC: 20:27') >= 0, t.join(' | '));
+  assert.strictEqual(t.indexOf('UTC: 99:99'), -1);
+});
+
+test('no display pane at all answers not ok', () => {
+  const s = load('init', d => { const p = d.querySelector('.mfw-pane'); p.parentNode.removeChild(p); });
+  const r = s.scrape();
+  assert.strictEqual(r.ok, false);
+});

@@ -7,6 +7,7 @@ paths:
   - "tests/MSFSBlindAssist.Tests/Global6000/**"
   - "MSFSBlindAssist/Resources/coherent-g6000-efb-agent.js"
   - "MSFSBlindAssist/Resources/coherent-g6000-cas-agent.js"
+  - "MSFSBlindAssist/Resources/coherent-g6000-fms-*.js"
   - "MSFSBlindAssist/SimConnect/CoherentGlobal6000CasClient.cs"
   - "MSFSBlindAssist/Patching/Global6000*.cs"
   - "MSFSBlindAssist/Resources/G6000DuBridge/**"

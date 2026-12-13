@@ -221,6 +221,9 @@
     <None Update="Resources\coherent-g6000-cas-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Resources\coherent-g6000-fms-reader.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <!-- The Global 6000 display reader package (Global6000DuBridgePackage installs it into Community). -->
     <None Update="Resources\G6000DuBridge\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
