@@ -18,12 +18,13 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 - [What You Will Hear](#g6k-announcements)
 - [The Autopilot Window](#g6k-autopilot)
 - [The EFB](#g6k-efb)
+- [The FMS](#g6k-fms)
 - [Hotkeys](#g6k-hotkeys)
 - [What Does Not Work Yet](#g6k-gaps)
 
 </nav>
 
-This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: this first stage gives you every cockpit switch, the radios, transponder, minimums and weather radar, background announcements, an autopilot window and the aircraft's EFB. The flight management system and the displays come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
+This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: you have every cockpit switch, the radios, transponder, minimums and weather radar, background announcements, an autopilot window, the aircraft's EFB and the FMS. The other displays come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
 
 ## Before You Fly {#g6k-before}
 
@@ -135,6 +136,60 @@ When you press a Panel State, the EFB asks you to confirm. BA reads the question
 
 </div>
 
+## The FMS {#g6k-fms}
+
+**Input Shift+M** opens the **Global FMS** window. It reads the FMS on the pedestal display, the one between the seats, and works like the EFB windows: browse mode to read, Enter to press a button, F5 to re-read the page. Your presses act on the keypad of the seat the pedestal display follows, which is the Captain's unless you have changed it.
+
+### Installing the Display Reader {#g6k-fms-install}
+
+The Global's displays cannot be read from outside, so BA adds a small display reader to your Community folder, named **zzz-msfsba-g6000-du-bridge**. The first time you press Input Shift+M, BA asks whether to install it. Answer **Yes**, then restart the simulator once; after that, Input Shift+M opens the window straight away. BA asks again only when a new version of BA brings a new reader, and the same restart applies.
+
+Until the simulator has loaded the reader, the window says what it is waiting for: *"Restart the simulator to finish installing BA's display reader."* If the pedestal display shows a map instead of the FMS, the window says so and offers a **Show FMS** button.
+
+### Reading a Page {#g6k-fms-reading}
+
+Each page starts with two drop-down lists: **Page**, the FMS page shown (INIT, FPLN SETUP, VNAV-THRST, WT & BAL, DEP PERF, ARR PERF and the others), and **Plan**, ACT or SEC. Choose a page in the Page list to go to it. A page with several sheets says *"Page 1 of 3"*; Page Down and Page Up move between them.
+
+Then come the page's lines, in the order the display shows them: a label with its value, such as *"ORIG: CYUL"*, an edit field for each value you can enter, and buttons. A value the FMS does not let you change is read as a line, such as *"Leg 1 via: empty"*. The page ends with the heading **Page keys** and the buttons along the bottom of the display (INIT, IDX, MSG and so on). A pop-up, such as the INDEX list or FPLN UPLINK, comes first, with a **Close** button.
+
+### Entering and Deleting Values {#g6k-fms-entering}
+
+Type in an edit field and press **Enter**. BA types the text on the FMS keypad and presses the field, as you would in the cockpit. If the FMS refuses the entry, you hear its message, for example *"INVALID ENTRY"* or *"NOT IN DATA BASE"*, and the field keeps its old value.
+
+To delete a value, move to its field and press **Delete** before typing anything: BA arms the FMS's delete key and presses the field. Once you have typed in the field, Delete edits your text as usual.
+
+### The Keypad Keys {#g6k-fms-keys}
+
+While the window has the focus:
+
+- **Alt+E**: EXEC. **Alt+C**: CNCL.
+- **Alt+D**: DIR. **Alt+A**: DEP/ARR. **Alt+R**: ROUTE. **Alt+F**: FMS. **Alt+M**: MSG. **Alt+I**: IDX.
+- **Page Down** and **Page Up**: NEXT and PREV.
+
+### Loading a Flight Plan from SimBrief {#g6k-fms-simbrief}
+
+Plan the flight on SimBrief first. Then, in the FMS window:
+
+1. Choose **FPLN SETUP** in the Page list.
+2. Press **FPLN UPLINK**. A pop-up opens with two buttons: **MSFS EFB**, which pulls the route staged on the simulator's own tablet, and **SIMBRIEF**, which pulls your latest SimBrief flight plan.
+3. Press **SIMBRIEF**. The route loads into the plan.
+4. Press **Alt+E** (EXEC) to make it the active flight plan.
+
+### Typing a Route by Hand {#g6k-fms-route}
+
+1. On **FPLN SETUP**, type the departure airport in **ORIG** and the destination in **DEST**, each followed by Enter, and your cruise level in **CRZ ALT**.
+2. The route lines below, **Leg 1 via** and **Leg 1 to**, become edit fields once the plan has an origin. Type an airway in the via field and the fix where you leave it in the to field, or leave via empty and type a fix to fly direct to it. The next leg's fields follow.
+3. Choose departure and arrival procedures with **Alt+A** (DEP/ARR).
+4. Press **Alt+E** (EXEC).
+
+### What You Hear Without the Window {#g6k-fms-announcements}
+
+With the window closed, BA still says what the FMS tells you:
+
+- *"Flight plan modified, EXEC to confirm"* when a change waits for EXEC.
+- *"FMS message: "* and the message, when a new one appears, for example *"FMS message: CHECK SPEEDS"*.
+- The scratchpad's reply to an entry, such as *"INVALID ENTRY"*. While the window is open, the window says it instead.
+
 ## Hotkeys {#g6k-hotkeys}
 
 The Global uses the general hotkeys, with these:
@@ -143,15 +198,15 @@ The Global uses the general hotkeys, with these:
 - **Input Shift+P**: approach mode.
 - **Input Ctrl+J**: the autothrottle, through the thrust lever button.
 - **Input Shift+T** and **Input Ctrl+Shift+T**: the Captain's and the First Officer's EFB.
+- **Input Shift+M**: the FMS window; its own keys are in [The Keypad Keys](#g6k-fms-keys).
 - **Output Shift+H, Shift+S, Shift+A**: the selected heading, speed and altitude.
 - **Output Alt+E**: the warning and caution messages window.
 
 ## What Does Not Work Yet {#g6k-gaps}
 
-These need a separate add-on package for the Global, which is still being built:
+These are still being built:
 
-- **The FMS.** Input Shift+M says *"Global FMS not available yet."*
-- **The displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
+- **The other displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
 - **The audio panels and the tuning panel menus.** The radios, the transponder, the minimums and the weather radar are in [The Tuning Panels](#g6k-tuning).
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.
 

@@ -451,12 +451,26 @@ Live, 2026-12-13, the downloaded aircraft, BA's prototype display package instal
 - **Two panes.** Display 4 has two panes (`data-area` display-area-1 and -2), each with its own "M" menu; on this load the first showed the FMS and the second the MAP, and the MAP pane also keeps an FMS page mounted and marked `active`. The reader takes the first pane whose "M" menu says FMS.
 - **Views.** On this load the listed Global views were CABIN_1 (no bus), FUEL_PANEL, HUD and the two EFBs: two views carry the bus, one for the CAS reader and one for the FMS relay. A relay view without a bus is skipped.
 - **Captures.** `tools/g6000-efb-test/capture-du.js <name>` saves display 4's pane as `fixtures/fms-<name>.html` (drawing paths dropped): `init`, `index-popup`, `fpln-setup`, `uplink-popup`.
+- **FMS events** (the HUD view, 2026-12-13): `fms_modified_pending_exec_<1|2>` is a bool; `fms_message_active_set_<1|2>` is `{new: [{descriptor: {ident, text, severity}, ...}], old: [...]}`, "new" the messages not yet seen. The bus replays both on subscribe.
+
+### How it works (G6K-9)
+
+Four pieces, each where the one before cannot reach:
+
+1. **The package** (`Global6000DuBridgePackage`, `Resources/G6000DuBridge`, Community folder `zzz-msfsba-g6000-du-bridge`): iniBuilds' display HTML plus BA's loader, `msfsba-g6000-du-agent.js`. The loader has no FMS logic. Every 2 s it publishes `msfsba_du_hello {uid, idx, ver, reader, at}`; it answers `msfsba_du_req {to, reqId, op, arg}` with `msfsba_du_resp {uid, reqId, ok, result}`, where `op` is `install` (`{version, source}`, evaluated and kept as `window.__MSFSBA_G6000_FMS_READER`) or `call` (`{fn, args}`, the reader's own functions only). A reader fix ships with BA and is installed over the bus, so only a loader change (`Version`, `msfsba-version.txt`) needs a sim restart. Shift+M offers to install or update the package (Missing or Outdated) and says to restart.
+2. **The reader** (`coherent-g6000-fms-reader.js`, inside display 4): `scrape()` returns the FMS pane as the EFB shell's elements (page and plan selects, the page's rows, the pop-ups, the page keys, the scratchpad message as an alert); `clickElement`, `setValue` (types with `mkp_scratchpad_line_edit` append, then presses the field), `deleteValue` (arms `mkp_scratchpad_delete_armed_<side>`, then presses) and `pressKey` (a shown footer softkey, else `H:Global_MKP_<seat>_<KEY>`).
+3. **The relay** (`coherent-g6000-fms-agent.js`, in a Global view with a bus): picks the display with idx 4 heard within 6 s, installs the reader when the display's version differs, and turns each window command into a `call`. `scrape` is one poll behind (the reply arrives on the bus). A refused press is an assertive line for 3 s.
+4. **The window** (`CoherentPmdgEfbClient.ForGlobal6000Fms`, `FbwEfbForm` with `extraKeys`): `PickFmsView` takes HUD, FUEL_PANEL, CTP, EMS or MKP, never the CAS reader's view (`CurrentPageId`, waiting for it), never an EFB view or CABIN (DBG-9). `Global6000FmsKeys` maps Alt+E/C/D/A/R/F/M/I and PageUp/PageDown to `press_key`; Delete on an untyped field sends `delete_element_value`.
+
+The CAS agent's poll also carries the FMS state (`fms: {execPending, scratchpad, messages}`), which `Global6000FmsEvents` speaks: "Flight plan modified, EXEC to confirm", "FMS message: <text>", and the scratchpad reply once (not while the window is shown, which reads it as its own alert). The first state of a subscription is a baseline. Pinned by `fms-reader.test.js`, `fms-relay.test.js`, `du-loader.test.js`, `cas.test.js`, `Global6000FmsClientTests`, `Global6000FmsKeysTests`, `Global6000FmsEventsTests` and `Global6000DuBridgePackageTests`.
+
+Still to measure with a plan loaded: the legs page, VIA/TO lines and DEP/ARR pages, and whether a route line reads one line per leg.
 
 ## Waiting for the MFD project
 
-Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet.":
-- The MKP, CCP, EMS and ACP keys and knobs, the CTP's other menus and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
-- EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
+Still to come, over the same display package and bus:
+- The CCP, EMS and ACP keys and knobs, the CTP's other menus and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
+- EMS pages (circuit-breaker status, tests), synoptics, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
@@ -491,7 +505,7 @@ Project 2's Community package, over the aircraft's EventBus, brings these; until
 
 ## Rules this doc backs
 
-G6K-1 to G6K-8 are in `.claude/rules/global-6000.md`; the measurements behind the others:
+G6K-1 to G6K-9 are in `.claude/rules/global-6000.md`; the measurements behind the others:
 
 - **The write is the pair** `<v> (>L:X) (>H:X)`, invariant-formatted, one control per calculator call.
 - **The stock electrical simvars don't report the Global:** read `INI_AC_POWER_AVAILABLE` and the `INI_*` bus vars.

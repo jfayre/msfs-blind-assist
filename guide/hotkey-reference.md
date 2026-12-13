@@ -664,6 +664,7 @@ Full explanations: [iniBuilds Global 6000](inibuilds-global-6000.md).
 - **Input Ctrl+J** — The autothrottle, through the thrust lever button.
 - **Input Shift+T** — Captain's EFB.
 - **Input Ctrl+Shift+T** — First Officer's EFB.
+- **Input Shift+M** — The FMS window, read from the pedestal display.
 
 Ctrl+A rounds the altitude to the nearest 100 feet.
 
@@ -671,9 +672,16 @@ Ctrl+A rounds the altitude to the nearest 100 feet.
 
 - **Output Alt+E** — The warning and caution messages window (CAS).
 
+### Keys in the FMS window {#hk-global6000-fms}
+
+- **Alt+E** — EXEC. **Alt+C** — CNCL.
+- **Alt+D** — DIR. **Alt+A** — DEP/ARR. **Alt+R** — ROUTE. **Alt+F** — FMS. **Alt+M** — MSG. **Alt+I** — IDX.
+- **Page Up** and **Page Down** — the previous and next page (PREV and NEXT).
+- **Delete**, in a field you have not typed in — deletes the field's value on the FMS.
+- **F5** — read the page again.
+
 ### General keys that differ or don't work here {#hk-global6000-differ}
 
-- **Input Shift+M** says *"Global FMS not available yet."*
 - **Output Shift+C** has no First Officer for this aircraft.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
