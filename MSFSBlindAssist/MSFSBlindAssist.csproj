@@ -221,6 +221,9 @@
     <None Update="Resources\coherent-g6000-cas-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Resources\coherent-g6000-fms-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Resources\coherent-g6000-fms-reader.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

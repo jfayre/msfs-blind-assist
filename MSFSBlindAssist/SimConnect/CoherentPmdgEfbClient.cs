@@ -150,6 +150,57 @@ namespace MSFSBlindAssist.SimConnect
             => new("INI_G6000_EFB_" + (firstOfficer ? "2" : "1"), "coherent-g6000-efb-agent.js",
                    "__MSFSBA_G6000_EFB", side: null);
 
+        /// <summary>
+        /// The Global 6000's FMS window (docs/global-6000.md, "The FMS window"). The FMS is on the pedestal
+        /// display, which the debugger does not reliably list; BA's relay runs in another Global view and
+        /// reaches the display's loader over the aircraft's bus. Its view is the one <see cref="PickFmsView"/>
+        /// gives: never the CAS reader's (<paramref name="casPageId"/>, DBG-9) and never an EFB. Before each
+        /// install the relay is given the reader to send (<paramref name="readerSource"/>) and the display
+        /// package's state on disk, which words its alert when the display never answers.
+        /// </summary>
+        public static CoherentPmdgEfbClient ForGlobal6000Fms(Func<int?> casPageId, Func<string> readerSource,
+            Func<MSFSBlindAssist.Patching.Global6000DuBridgePackage.PackageState> packageState)
+            => new("INI_G6000_", "coherent-g6000-fms-agent.js", "__MSFSBA_G6000_FMS", side: null)
+            {
+                _pagePicker = views => PickFmsView(views, casPageId()),
+                _prelude = () => Global6000FmsPrelude(readerSource(), packageState()),
+            };
+
+        /// <summary>The views the FMS relay may take, in order: the CAS reader's list with its first two
+        /// swapped, so the relay never reaches for the view the CAS reader takes first. Never the cabin
+        /// view, which carries no bus (measured 2026-12-13).</summary>
+        private static readonly string[] FmsViewOrder =
+            { "INI_G6000_HUD", "INI_G6000_FUEL_PANEL", "INI_G6000_CTP", "INI_G6000_EMS", "INI_G6000_MKP" };
+
+        /// <summary>The FMS relay's view: the first in <see cref="FmsViewOrder"/> the CAS reader does not hold;
+        /// none while the CAS reader holds none, so the two never race for one view (DBG-9).</summary>
+        internal static int? PickFmsView(IEnumerable<(int Id, string Title)> views, int? casPageId)
+        {
+            if (casPageId == null) return null;
+            var list = views.ToList();
+            foreach (string needle in FmsViewOrder)
+                foreach (var (id, title) in list)
+                    if (id != casPageId && CoherentGlobal6000CasClient.IsUsableView(title)
+                        && title.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return id;
+            return null;
+        }
+
+        /// <summary>What the FMS relay reads when it installs: the reader it sends the display, and the
+        /// package state its alert words.</summary>
+        internal static string Global6000FmsPrelude(string readerSource,
+            MSFSBlindAssist.Patching.Global6000DuBridgePackage.PackageState state)
+            => $"window.__MSFSBA_G6000_FMS_READER_SRC = {JsonSerializer.Serialize(readerSource)};\n"
+             + $"window.__MSFSBA_G6000_FMS_PACKAGE = {JsonSerializer.Serialize(state.ToString())};\n";
+
+        /// <summary>When set, picks the view from the sim's whole page list instead of the title needle.</summary>
+        private Func<IEnumerable<(int Id, string Title)>, int?>? _pagePicker;
+
+        /// <summary>When set, runs before the agent script at every install.</summary>
+        private Func<string>? _prelude;
+
+        private string AgentSource() => _prelude == null ? _agentJs : _prelude() + _agentJs;
+
         /// <summary>For tests: the view title this client resolves, and its agent script.</summary>
         internal string TitleNeedle => _titleNeedle;
         internal string AgentFile => _agentFile;
@@ -269,6 +320,9 @@ namespace MSFSBlindAssist.SimConnect
                     return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())})";
                 case "set_element_value":
                     return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())})";
+                case "delete_element_value":
+                    // Only a reader with a delete (the Global's FMS) answers; any other has none, and the guard skips it.
+                    return $"window.{_agentGlobal} && {_agentGlobal}.deleteValue && {_agentGlobal}.deleteValue({JsInt(Idx())})";
                 default:
                     return null;
             }
@@ -348,7 +402,7 @@ namespace MSFSBlindAssist.SimConnect
             // re-evaluated) — re-install the agent on the SAME socket instead of reconnecting.
             if (_ws != null && _ws.State == WebSocketState.Open)
             {
-                string reinstall = await EvalAsync(_agentJs, ct);
+                string reinstall = await EvalAsync(AgentSource(), ct);
                 _agentInstalled = reinstall.IndexOf(_installMarker, StringComparison.Ordinal) >= 0;
                 // A working connection clears any earlier close, or one later drop would read as a refusal.
                 if (_agentInstalled) { _health.Installed(); LogRefusalChange(wasRefusing); _connected = true; return true; }
@@ -404,7 +458,7 @@ namespace MSFSBlindAssist.SimConnect
             // OperationCanceledException once the socket is aborted): both are a refusal, not shutdown.
             string install = "";
             bool sendFailed = false;
-            try { install = await EvalAsync(_agentJs, ct); }
+            try { install = await EvalAsync(AgentSource(), ct); }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 sendFailed = true;
@@ -425,6 +479,18 @@ namespace MSFSBlindAssist.SimConnect
             {
                 string json = await _http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
                 using var doc = JsonDocument.Parse(json);
+                if (_pagePicker != null)
+                {
+                    var views = new List<(int, string)>();
+                    foreach (var view in doc.RootElement.EnumerateArray())
+                    {
+                        if (!view.TryGetProperty("title", out var vt) || !view.TryGetProperty("id", out var vid)) continue;
+                        int? id = vid.ValueKind == JsonValueKind.Number ? vid.GetInt32()
+                            : int.TryParse(vid.GetString(), out var vn) ? vn : null;
+                        if (id != null) views.Add((id.Value, vt.GetString() ?? ""));
+                    }
+                    return (_pagePicker(views), true);
+                }
                 var candidates = new List<int>();
                 foreach (var view in doc.RootElement.EnumerateArray())
                 {

@@ -58,6 +58,12 @@ namespace MSFSBlindAssist.SimConnect
 
         private long _lastGoodPoll = long.MinValue;
 
+        // The view the open socket is on, -1 for none. The FMS window's relay keeps off it (DBG-9).
+        private int _pageId = -1;
+
+        /// <summary>The page id of the view this client's socket is open on, or null. Safe from any thread.</summary>
+        public int? CurrentPageId { get { int id = Volatile.Read(ref _pageId); return id < 0 ? null : id; } }
+
         /// <summary>True while the agent answered within <see cref="AliveMs"/>: the radar and transponder
         /// mirrors reach the aircraft only then (G6K-8). Safe from any thread.</summary>
         public bool IsAlive
@@ -96,6 +102,7 @@ namespace MSFSBlindAssist.SimConnect
             _cts?.Cancel();
             try { _ws?.Abort(); } catch { }
             _ws = null; _agentInstalled = false;
+            Volatile.Write(ref _pageId, -1);
         }
 
         private async Task RunLoop(CancellationToken ct)
@@ -158,6 +165,7 @@ namespace MSFSBlindAssist.SimConnect
         private void DropSocket()
         {
             _agentInstalled = false;
+            Volatile.Write(ref _pageId, -1);
             try { _ws?.Abort(); } catch { }
             try { _ws?.Dispose(); } catch { }
             _ws = null;
@@ -195,6 +203,8 @@ namespace MSFSBlindAssist.SimConnect
                     continue;
                 }
                 _ws = ws;
+                // Held from the connect, before the install: the FMS relay must not reach for this view meanwhile.
+                Volatile.Write(ref _pageId, pageId);
                 _ = Task.Run(() => ReceiveLoop(ws, ct));
                 RaiseInstalling();
                 string install = await EvalAsync(_agentJs, ct);
