@@ -225,11 +225,24 @@ public sealed class Global6000DefinitionTests : IDisposable
     }
 
     [Fact]
-    public void TransponderMode_WritesTheStockSimvar()
+    public void TransponderMode_IsThePanelsWord()
     {
-        Assert.Equal("4 (>A:TRANSPONDER STATE:1, number)", IniBuildsGlobal6000Definition.TransponderModeRpn(4));
         var v = new IniBuildsGlobal6000Definition().GetVariables()["G6K_XPDR_MODE"];
-        Assert.Equal(new[] { 1.0, 4.0 }, v.ValueDescriptions.Keys.OrderBy(k => k));
-        Assert.True(v.OnlyAnnounceValueDescriptionMatches);
+        Assert.Equal("MSFSBA_G6K_XPDR_MODE", v.Name);
+        Assert.Equal(SimVarType.LVar, v.Type);
+        Assert.Equal(new[] { "Standby", "On", "TA Only", "TA/RA", "Auto" }, v.ValueDescriptions.OrderBy(p => p.Key).Select(p => p.Value));
+    }
+
+    [Theory]
+    [InlineData(0, "1 (>A:TRANSPONDER STATE:1, number)")]
+    [InlineData(1, "4 (>A:TRANSPONDER STATE:1, number)")]
+    [InlineData(3, "4 (>A:TRANSPONDER STATE:1, number)")]
+    [InlineData(4, "4 (>A:TRANSPONDER STATE:1, number)")]
+    public void TransponderMode_WritesTheStateThenTheMirror(int code, string state)
+    {
+        // The transponder state first: the agent publishes the traffic part, then holds 1 s for it (G6K-8).
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        Assert.Equal(new[] { state, $"{code} (>L:MSFSBA_G6K_XPDR_MODE)" },
+            IniBuildsGlobal6000Definition.TransponderModeWrites(code));
     }
 }

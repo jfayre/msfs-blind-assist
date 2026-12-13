@@ -421,12 +421,12 @@ Four Glareshield panels (Radios, Transponder, Minimums, Weather Radar) set what 
 | NAV tuning | `L:INI_NAVn_TUNING_MAN` 0 Auto, 1 Manual | the pair |
 | ADF 1/2 | `ADF ACTIVE FREQUENCY:n` | `K:ADF_ACTIVE_SET` / `ADF2_…`, BCD of kHz × 10,000 (55574528 = 350.0) |
 | Squawk | `TRANSPONDER CODE:1`, BCO16 | `K:XPNDR_SET`, BCD16 (4608 = 1200) |
-| Transponder mode | `TRANSPONDER STATE:1` | `(>A:TRANSPONDER STATE:1, number)`, 1 standby, 4 on |
+| Transponder mode | `L:MSFSBA_G6K_XPDR_MODE` 0 STBY, 1 ON, 2 TA ONLY, 3 TA/RA, 4 AUTO (G6K-8) | `(>A:TRANSPONDER STATE:1, number)` 1 or 4, then the L:var; the agent publishes the traffic setting |
 | Ident | `TRANSPONDER IDENT:1` | `K:XPNDR_IDENT_ON` |
 | Minimums mode | `L:WT_MINIMUMS_MODE` 0 off, 1 baro, 2 radio | the pair |
 | Baro / radio minimums | `DECISION ALTITUDE MSL` / `DECISION HEIGHT` | `K:SET_DECISION_ALTITUDE_MSL` / `K:SET_DECISION_HEIGHT`; shared by both pilots |
 
-The frequency writes go through `SendEvent` with the exact uint: the calculator path is float32 (DBG-3) and would land 121.5 MHz off by hertz. Two things the CTP code (`ini-g6000-ctp.js`) shows: its transponder mode word combines `TRANSPONDER STATE` with the TCAS traffic mode, a bus setting (Standby, TAOnly, Operating, Auto), so BA offers only Standby and On until it can reach the bus setting; and the radar settings are only bus topics (G6K-8). On 2026-12-13 the aircraft was cold and dark (radios unpowered), so the NAV Auto retune, the second radios, the decision height and ident are in the owner's in-sim test plan.
+The frequency writes go through `SendEvent` with the exact uint: the calculator path is float32 (DBG-3) and would land 121.5 MHz off by hertz. Two things the CTP code (`ini-g6000-ctp.js`) shows: its transponder mode word combines `TRANSPONDER STATE` with the TCAS traffic mode, a WT user setting (Standby, TAOnly, Operating, Auto) that the CAS agent reaches over the bus; and the radar settings are only bus topics (G6K-8). On 2026-12-13 the aircraft was cold and dark (radios unpowered), so the NAV Auto retune, the second radios, the decision height and ident are in the owner's in-sim test plan.
 
 **Read-backs.** A typed field or a swap calls `ExpectReadback(key)`; the next change of that key within 3 s is spoken once (`Describe`, the tuning format), even under a Ctrl+M mute, and never counted in the burst gate. A value already shown is spoken at once with no write (`PlanTypedWrite`), since no read-back would come. A NAV change is silent and uncounted while its `INI_NAVn_TUNING_MAN` is not 1 (or unknown): on Auto the FMS retunes it all flight. The typed fields' boxes show the aircraft's value with its decimals (`FormatTypedFieldSeed`, a hook every other aircraft leaves null).
 
@@ -437,7 +437,7 @@ The radar has no sim variable: power, mode, gain, tilt and auto tilt, per pilot,
 ## Waiting for the MFD project
 
 Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet.":
-- The MKP, CCP, EMS and ACP keys and knobs, the CTP's menus (the TCAS traffic mode among them) and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
+- The MKP, CCP, EMS and ACP keys and knobs, the CTP's other menus and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
 - EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.

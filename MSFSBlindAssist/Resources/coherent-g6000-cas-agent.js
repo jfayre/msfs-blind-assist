@@ -122,9 +122,70 @@
     }
   }
 
+  // The transponder mode mirror (G6K-8). The tuning panel's mode word is TRANSPONDER STATE:1 (3 ON, 4 ALT
+  // or 5 GROUND is on) combined with the traffic setting, a WT user setting synced across views on
+  // usersetting_sync_cross_trafficOperatingMode as {value, syncTime}; a view takes the newest syncTime
+  // (ini-g6000-ctp.js, measured 2026-12-13). L:MSFSBA_G6K_XPDR_MODE holds the word: 0 STBY, 1 ON, 2 TA
+  // ONLY, 3 TA/RA, 4 AUTO. BA writes the transponder state itself; this publishes the traffic setting.
+  var XPDR_LVAR = 'L:MSFSBA_G6K_XPDR_MODE';
+  var TRAFFIC_SYNC = 'usersetting_sync_cross_trafficOperatingMode';
+  var ALTITUDE_SYNC = 'usersetting_sync_cross_trafficAltitudeMode';
+  var TRAFFIC_FOR_CODE = ['Standby', 'Standby', 'TAOnly', 'Operating', 'Auto'];
+
+  function xpdrCode(x) {
+    var st = SimVar.GetSimVarValue('TRANSPONDER STATE:1', 'number');
+    if (st !== 3 && st !== 4 && st !== 5) return 0;
+    if (x.traffic === 'TAOnly') return 2;
+    if (x.traffic === 'Operating') return 3;
+    if (x.traffic === 'Auto') return 4;
+    return 1;
+  }
+
+  function installXpdr(s, bus) {
+    if (s.xpdr || !bus || typeof SimVar === 'undefined') return;
+    var x = { traffic: 'Standby', last: 0, heldAt: 0 };
+    s.xpdr = x;
+    // The bus replays the last sync; with none heard, the setting is at its default, Standby.
+    bus.getSubscriber().on(TRAFFIC_SYNC).handle(function (v) {
+      if (v && typeof v.value === 'string') x.traffic = v.value;
+    });
+    x.last = xpdrCode(x);
+    x.heldAt = Date.now();
+    SimVar.SetSimVarValue(XPDR_LVAR, 'number', x.last);
+  }
+
+  function pollXpdr(s, bus) {
+    var x = s.xpdr;
+    if (!x || !bus) return;
+    if (Date.now() - x.heldAt < HOLD_MS) return;
+    var code = SimVar.GetSimVarValue(XPDR_LVAR, 'number');
+    if (code !== x.last) {
+      // BA's choice: publish the traffic part, and hold while BA's transponder write lands.
+      x.heldAt = Date.now();
+      if (typeof code !== 'number' || code % 1 !== 0 || code < 0 || code >= TRAFFIC_FOR_CODE.length) return;
+      x.last = code;
+      var traffic = TRAFFIC_FOR_CODE[code];
+      if (traffic === x.traffic) return;
+      var pub = bus.getPublisher();
+      // Leaving AUTO puts the traffic altitude band back to Unrestricted, as the tuning panel does.
+      if (x.traffic === 'Auto') pub.pub(ALTITUDE_SYNC, { value: 'Unrestricted', syncTime: Date.now() }, true, true);
+      x.traffic = traffic;
+      pub.pub(TRAFFIC_SYNC, { value: traffic, syncTime: Date.now() }, true, true);
+      return;
+    }
+    // A cockpit change: mirror it, and hold while the L:var write lands.
+    var now = xpdrCode(x);
+    if (now !== x.last) {
+      x.last = now;
+      x.heldAt = Date.now();
+      SimVar.SetSimVarValue(XPDR_LVAR, 'number', now);
+    }
+  }
+
   var radarBus = findBus();
   if (state) {
     try { installRadar(state, radarBus); } catch (e) { /* the CAS list keeps working without the radar */ }
+    try { installXpdr(state, radarBus); } catch (e) { /* as above */ }
   }
 
   window.__MSFSBA_G6000_CAS = {
@@ -132,6 +193,7 @@
       var s = window.__MSFSBA_G6000_CAS_STATE;
       if (!s) return { ok: false, error: 'no bus' };
       try { pollRadar(s, radarBus); } catch (e) { /* as above */ }
+      try { pollXpdr(s, radarBus); } catch (e) { /* as above */ }
       return { ok: true, inst: s.inst, seq: s.seq, active: s.active };
     }
   };

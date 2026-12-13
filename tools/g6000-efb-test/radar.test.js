@@ -168,6 +168,107 @@ test('an older state gains the radar on reinstall, and CAS polling still works',
   assert.strictEqual(s.handlers.filter(h => h[0].indexOf('wx_radar_') === 0).length, 10);
 });
 
+// ---- The transponder mode mirror (G6K-8): L:MSFSBA_G6K_XPDR_MODE is the tuning panel's mode word,
+// 0 STBY, 1 ON, 2 TA ONLY, 3 TA/RA, 4 AUTO, from TRANSPONDER STATE:1 (3, 4 or 5 is on) and the traffic
+// setting synced across views on usersetting_sync_cross_trafficOperatingMode (measured 2026-12-13: it
+// replays {value: 'Auto', syncTime}, and a {value, syncTime: now} publish carries). BA writes the
+// transponder state itself; the agent publishes only the traffic setting.
+const SYNC = 'usersetting_sync_cross_trafficOperatingMode';
+const ALT_SYNC = 'usersetting_sync_cross_trafficAltitudeMode';
+const syncs = s => s.pubs.filter(p => p[0] === SYNC || p[0] === ALT_SYNC).map(p => [p[0], p[1].value]);
+
+test('the transponder mode seeds from the state and the cached traffic setting, without publishing', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Operating', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 3);
+  s.advance(5000);
+  s.poll();
+  assert.deepStrictEqual(syncs(s), []);
+});
+
+test('a transponder in standby is STBY whatever the traffic setting', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 1, MSFSBA_G6K_XPDR_MODE: 4 } });
+  s.install();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 0);
+});
+
+test('with no traffic setting heard, an on transponder is ON', () => {
+  const s = setup({ lvars: { 'TRANSPONDER STATE:1': 5 } });
+  s.install();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 1);
+});
+
+test('a cockpit change is mirrored after the hold, and never published', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  s.advance(5000);
+  s.deliver(SYNC, { value: 'TAOnly', syncTime: 9 });
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 2);
+  s.lvars['TRANSPONDER STATE:1'] = 1;
+  s.advance(1500);
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 0);
+  assert.deepStrictEqual(syncs(s), []);
+});
+
+test('BA choosing TA/RA publishes the traffic setting with the time', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Standby', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  s.advance(5000);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 3;
+  s.poll();
+  const sent = s.pubs.filter(p => p[0] === SYNC);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0][1].value, 'Operating');
+  assert.strictEqual(sent[0][1].syncTime, 1005000);
+  assert.deepStrictEqual(sent[0].slice(2), [true, true]);
+  // Once, and the derived mode agrees afterwards.
+  s.advance(1500);
+  s.poll();
+  assert.strictEqual(s.pubs.filter(p => p[0] === SYNC).length, 1);
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 3);
+});
+
+test("BA's choice is not undone while its transponder write is still landing", () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Standby', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 1 } });
+  s.install();
+  s.advance(5000);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 4;
+  s.poll();
+  // TRANSPONDER STATE still reads 1 (standby) for a moment.
+  s.advance(500);
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 4);
+  s.lvars['TRANSPONDER STATE:1'] = 4;
+  s.advance(1000);
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 4);
+  assert.deepStrictEqual(syncs(s), [[SYNC, 'Auto']]);
+});
+
+test('leaving AUTO resets the traffic altitude band, as the tuning panel does', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  s.advance(5000);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 2;
+  s.poll();
+  assert.deepStrictEqual(syncs(s), [[ALT_SYNC, 'Unrestricted'], [SYNC, 'TAOnly']]);
+});
+
+test('Standby and On from BA set the traffic setting to Standby, and a bad code is ignored', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Operating', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  s.advance(5000);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 1;
+  s.poll();
+  assert.deepStrictEqual(syncs(s), [[SYNC, 'Standby']]);
+  s.advance(1500);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 7;
+  s.poll();
+  assert.strictEqual(syncs(s).length, 1);
+});
+
 test('the radar subscriptions come once per window', () => {
   const s = setup();
   s.install();

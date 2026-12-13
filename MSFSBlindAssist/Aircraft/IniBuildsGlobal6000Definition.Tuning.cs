@@ -77,10 +77,18 @@ public partial class IniBuildsGlobal6000Definition
 
     public override string? FormatTypedFieldSeed(string varKey, double value) => Global6000Tuning.FormatValue(varKey, value);
 
-    /// <summary>The transponder mode write: the stock simvar, which the tuning panel shows as STBY (1)
-    /// or ON/AUTO (4, its TCAS mode decides the word; measured 2026-12-12).</summary>
-    internal static string TransponderModeRpn(double value) =>
-        string.Create(CultureInfo.InvariantCulture, $"{value:0} (>A:TRANSPONDER STATE:1, number)");
+    /// <summary>BA's own L:var for the tuning panel's transponder mode word: 0 STBY, 1 ON, 2 TA ONLY,
+    /// 3 TA/RA, 4 AUTO (G6K-8).</summary>
+    internal const string TransponderModeLvar = "MSFSBA_G6K_XPDR_MODE";
+
+    /// <summary>A transponder mode choice: the stock state first (1 standby, 4 on with altitude, as the
+    /// tuning panel writes it), then the mirror L:var alone, from which the CAS agent publishes the
+    /// traffic setting (ini-g6000-ctp.js; measured 2026-12-13).</summary>
+    internal static string[] TransponderModeWrites(double code) => new[]
+    {
+        string.Create(CultureInfo.InvariantCulture, $"{(code == 0 ? 1 : 4)} (>A:TRANSPONDER STATE:1, number)"),
+        Global6000Radar.WriteRpn(TransponderModeLvar, code),
+    };
 
     /// <summary>The tuning combos that are not L:var pairs. True when handled.</summary>
     private bool TryHandleTuningSet(string varKey, double value, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
@@ -96,7 +104,7 @@ public partial class IniBuildsGlobal6000Definition
         NoteOwnWrite(varKey);
         if (!radar)
         {
-            simConnect.ExecuteCalculatorCodeUnique(TransponderModeRpn(value));
+            foreach (var rpn in TransponderModeWrites(value)) simConnect.ExecuteCalculatorCodeUnique(rpn);
             return true;
         }
 

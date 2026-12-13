@@ -54,7 +54,7 @@ Some things to know about the controls:
 The Radios, Transponder, Minimums and Weather Radar panels in the Glareshield section set what the aircraft's tuning panels set. A field you type in shows its current value when you tab to it; type the new value over it and press Enter. BA then reads the value back from the aircraft once, for example *"VHF 1 Standby: 121.500"*, so you know the aircraft took it. If you type the value already set, BA says it straight away. If the value is not allowed, BA says why, for example *"NAV frequency must be 108.00 to 117.95."*, and nothing is changed. You can type a decimal point or a decimal comma.
 
 - **Radios**: for VHF 1 and 2, the active frequency (read only), the standby frequency (118.000 to 136.975) and a Swap button, which reads back the new active frequency. NAV 1 and 2 are the same (108.00 to 117.95), each with a **NAV Tuning** choice: on **Auto** the FMS tunes that radio itself, and its changes are not announced; on **Manual** they are. Then ADF 1 and 2 (190.0 to 1799.5 kilohertz).
-- **Transponder**: the squawk (four digits, each 0 to 7), the **Transponder Mode** (Standby or On) and **Ident**, which says *"Ident pressed"*.
+- **Transponder**: the squawk (four digits, each 0 to 7), the **Transponder Mode** and **Ident**, which says *"Ident pressed"*. The mode choices are the tuning panel's own: **Standby**, **On** (altitude reporting with no traffic alerts), **TA Only**, **TA/RA** and **Auto**. A mode changed in the cockpit is announced.
 - **Minimums**: **Minimums Mode** (Off, Baro or Radio), **Baro Minimums** (10 to 18,000 feet, in steps of 10) and **Radio Minimums** (5 to 999 feet). Both pilots share them.
 - **Weather Radar**: for the captain, then the first officer: **Radar Power** (Standby, On or Test), **Radar Mode** (WX, WX and TURB, TURB or MAP), **Radar Gain** (-3 to +3, with Normal in the middle), **Radar Tilt** (type -15 to +15 degrees, minus for down, in half degrees) and **Radar Auto Tilt**. Turning a radar on turns that side's auto tilt on, as the aircraft does.
 
@@ -62,7 +62,7 @@ A frequency set from outside BA, for example by SayIntentions or vPilot, is anno
 
 <div class="callout note" role="note" markdown="1">
 
-**Note:** The transponder's traffic modes (TA only, TA/RA and Auto) are chosen on the aircraft's tuning panel menu, which BA cannot reach yet: **On** here is the transponder on with altitude reporting. The Weather Radar panel works through the same connection that reads the warning and caution messages, so its changes reach the aircraft, and the cockpit's reach BA, while that connection is up, within about a second.
+**Note:** The transponder mode and the Weather Radar panel work through the same connection that reads the warning and caution messages, so their changes reach the aircraft, and the cockpit's reach BA, while that connection is up, within about a second. Without it, Standby and On still switch the transponder, but the traffic modes do not change.
 
 </div>
 
@@ -152,7 +152,7 @@ These need a separate add-on package for the Global, which is still being built:
 
 - **The FMS.** Input Shift+M says *"Global FMS not available yet."*
 - **The displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
-- **The audio panels and the tuning panel menus**, among them the transponder's traffic modes. The radios, the transponder code and mode, the minimums and the weather radar are in [The Tuning Panels](#g6k-tuning).
+- **The audio panels and the tuning panel menus.** The radios, the transponder, the minimums and the weather radar are in [The Tuning Panels](#g6k-tuning).
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.
 
 Not working yet: the **ELT** switch, which is left out of the panels.

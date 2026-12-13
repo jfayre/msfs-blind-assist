@@ -134,20 +134,9 @@ public partial class IniBuildsGlobal6000Definition
         }
 
         g["G6K_SQUAWK_SET"] = Typed("G6K_SQUAWK_SET", "TRANSPONDER CODE:1", "Squawk", "BCO16");
-        g["G6K_XPDR_MODE"] = new SimVarDefinition
-        {
-            Name = "TRANSPONDER STATE:1",
-            DisplayName = "Transponder Mode",
-            Type = SimVarType.SimVar,
-            Units = "number",
-            UpdateFrequency = UpdateFrequency.Continuous,
-            IsAnnounced = true,
-            // The panel's mode word combines this with its TCAS mode (STBY, ON, TA ONLY, TA/RA, AUTO;
-            // ini-g6000-ctp.js): the simvar alone is standby (1) or on with altitude (4). 0 (off, a
-            // cold aircraft) the panel also shows as STBY, and is not offered.
-            OnlyAnnounceValueDescriptionMatches = true,
-            ValueDescriptions = new Dictionary<double, string> { [1] = "Standby", [4] = "On" }
-        };
+        // The tuning panel's mode word, which combines TRANSPONDER STATE with the traffic setting (a bus
+        // setting): BA's own L:var, kept by the CAS agent (G6K-8, TransponderModeWrites).
+        g["G6K_XPDR_MODE"] = Sw(TransponderModeLvar, "Transponder Mode", V("Standby", "On", "TA Only", "TA/RA", "Auto"));
         g["G6K_XPDR_IDENT"] = Evt("XPNDR_IDENT_ON", "Ident");
 
         g["WT_MINIMUMS_MODE"] = Sw("WT_MINIMUMS_MODE", "Minimums Mode", V("Off", "Baro", "Radio"));
