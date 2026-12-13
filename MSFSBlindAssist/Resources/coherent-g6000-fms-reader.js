@@ -13,6 +13,7 @@
 //   clickElement(idx)    -> 'ok' | 'stale' | 'unavailable' | 'not a control' | 'failed'
 //   setValue(idx, text)  -> 'sent' (a field: cleared, typed, clicked) | 'ok' (a choice) | refusal
 //   deleteValue(idx)     -> 'sent' | 'stale' | 'unavailable' | 'cannot delete'
+//   pressKey(name)       -> 'ok' | 'unavailable' | 'no such key' | 'failed' (the window's keypad keys)
 // Element: {idx, text, value, controlType, kind, clickable, disabled, key, level, live, options}
 (function () {
   var R = { version: 1 };
@@ -544,6 +545,30 @@
       R.click(t.el);
       R._lastSig = null;
       return 'sent';
+    } catch (e) { return 'failed'; }
+  };
+
+  // The window's keypad keys (Global6000FmsKeys). A key with its page key shown at the foot of the
+  // page (IDX, EXEC, CNCL, MSG) is pressed there; any other goes to the keypad of the seat the display
+  // follows (data-mkp-mouse-side; measured 2026-12-13: only that keypad drives it). IDX is no keypad key.
+  R.KEYS = { EXEC: 'exec', CNCL: 'cncl', DIR: '', DEP_ARR: '', ROUTE: '', FMS: '', MSG: 'msg', IDX: 'idx', PREV: '', NEXT: '' };
+  R.KEYPAD_LESS = { IDX: 1 };
+  R.pressKey = function (name) {
+    name = String(name);
+    if (!R.KEYS.hasOwnProperty(name)) return 'no such key';
+    var pane = R.fmsPane() || R.panes()[0];
+    try {
+      var soft = R.KEYS[name];
+      if (soft && pane) {
+        var sec = pane.querySelector('.fms-page-section.active') || pane;
+        var sk = sec.querySelector('.fms-page-footer__sk--' + soft);
+        if (sk && !R.isHidden(sk) && !R.isDisabled(sk)) { R.click(sk); R._lastSig = null; return 'ok'; }
+      }
+      if (R.KEYPAD_LESS[name]) return 'unavailable';
+      if (!window.SimVar || typeof window.SimVar.SetSimVarValue !== 'function') return 'failed';
+      window.SimVar.SetSimVarValue('H:Global_MKP_' + (R.sideOf(pane) === 'copilot' ? 2 : 1) + '_' + name, 'number', 0);
+      R._lastSig = null;
+      return 'ok';
     } catch (e) { return 'failed'; }
   };
 

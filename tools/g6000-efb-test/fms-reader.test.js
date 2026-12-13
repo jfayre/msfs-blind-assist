@@ -356,6 +356,50 @@ test('of two panes, the one showing the FMS is read', () => {
   assert.strictEqual(t.indexOf('UTC: 99:99'), -1);
 });
 
+function withSimVar(s) {
+  const events = [];
+  s.w.SimVar = { SetSimVarValue(name, unit, value) { events.push(name); return { then() {} }; } };
+  return events;
+}
+
+test('a page key shown on the display is pressed there', () => {
+  const s = load('init');
+  const events = withSimVar(s);
+  s.scrape();
+  assert.strictEqual(s.R.pressKey('IDX'), 'ok');
+  assert.strictEqual(s.clicks.length, 1);
+  assert.ok(s.clicks[0].el.closest('.fms-page-footer__sk--idx'));
+  assert.deepStrictEqual(events, []);
+});
+
+test('a keypad key goes to the keypad of the seat the display follows', () => {
+  const s = load('init');
+  const events = withSimVar(s);
+  assert.strictEqual(s.R.pressKey('DEP_ARR'), 'ok');
+  assert.strictEqual(s.R.pressKey('NEXT'), 'ok');
+  assert.deepStrictEqual(events, ['H:Global_MKP_1_DEP_ARR', 'H:Global_MKP_1_NEXT']);
+  const fo = load('init', d => d.querySelector('.mfw-pane').setAttribute('data-mkp-mouse-side', 'copilot'));
+  const foEvents = withSimVar(fo);
+  fo.R.pressKey('ROUTE');
+  assert.deepStrictEqual(foEvents, ['H:Global_MKP_2_ROUTE']);
+});
+
+test('EXEC with its page key hidden uses the keypad', () => {
+  const s = load('init');
+  const events = withSimVar(s);
+  assert.strictEqual(s.R.pressKey('EXEC'), 'ok');
+  assert.deepStrictEqual(events, ['H:Global_MKP_1_EXEC']);
+  assert.strictEqual(s.clicks.length, 0);
+});
+
+test('IDX with no page key shown is unavailable, and an unknown key is refused', () => {
+  const s = load('init', d => d.querySelector('.fms-page-footer__sk--idx').classList.add('fms-page-footer__sk--hidden'));
+  const events = withSimVar(s);
+  assert.strictEqual(s.R.pressKey('IDX'), 'unavailable');
+  assert.strictEqual(s.R.pressKey('ENGINE_START'), 'no such key');
+  assert.deepStrictEqual(events, []);
+});
+
 test('no display pane at all answers not ok', () => {
   const s = load('init', d => { const p = d.querySelector('.mfw-pane'); p.parentNode.removeChild(p); });
   const r = s.scrape();

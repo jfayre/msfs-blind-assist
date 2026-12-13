@@ -118,6 +118,14 @@ test('pressIsRelayedToDisplayFourOnly', () => {
   assert.strictEqual(s.lastReq().arg.fn, 'deleteValue');
 });
 
+test('a keypad key is relayed to the display\'s reader', () => {
+  const s = setup();
+  s.hello('du-4', 4);
+  assert.strictEqual(s.A().pressKey('EXEC'), 'sent');
+  const r = s.lastReq();
+  assert.deepStrictEqual([r.to, r.arg.fn, r.arg.args], ['du-4', 'pressKey', ['EXEC']]);
+});
+
 test('a press with no display answering is not sent', () => {
   const s = setup();
   assert.strictEqual(s.A().clickElement(7), 'no display');

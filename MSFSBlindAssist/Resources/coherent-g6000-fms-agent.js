@@ -184,6 +184,7 @@
   A.clickElement = function (idx) { return A.call('clickElement', [idx]); };
   A.setValue = function (idx, text) { return A.call('setValue', [idx, String(text)]); };
   A.deleteValue = function (idx) { return A.call('deleteValue', [idx]); };
+  A.pressKey = function (name) { return A.call('pressKey', [String(name)]); };
 
   if (!A.bus) return 'MSFSBA_G6000_FMS_NO_BUS';
   try {

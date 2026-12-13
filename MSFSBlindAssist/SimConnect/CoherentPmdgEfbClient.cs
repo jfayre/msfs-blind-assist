@@ -323,6 +323,9 @@ namespace MSFSBlindAssist.SimConnect
                 case "delete_element_value":
                     // Only a reader with a delete (the Global's FMS) answers; any other has none, and the guard skips it.
                     return $"window.{_agentGlobal} && {_agentGlobal}.deleteValue && {_agentGlobal}.deleteValue({JsInt(Idx())})";
+                case "press_key":
+                    // A device key by name (the Global FMS window's keypad keys); a reader without keys ignores it.
+                    return $"window.{_agentGlobal} && {_agentGlobal}.pressKey && {_agentGlobal}.pressKey({JsStr(Val())})";
                 default:
                     return null;
             }

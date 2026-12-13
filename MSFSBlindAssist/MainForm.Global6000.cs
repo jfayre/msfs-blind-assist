@@ -54,9 +54,112 @@ public partial class MainForm
         form.ShowForm();
     }
 
+    // The Global FMS window (Shift+M): the shared EFB shell over the FMS relay, which reaches the
+    // pedestal display through BA's display package (docs/global-6000.md, "The FMS window").
+    private CoherentPmdgEfbClient? coherentGlobal6000Fms;
+    private Forms.FBWA380.FbwEfbForm? global6000FmsForm;
+    private string? global6000FmsReaderSource;
+    // Set once BA installed the display package in this run: the simulator loads it only on its next
+    // start, so until the display answers the window says to restart.
+    private bool global6000FmsPackageInstalled;
+
+    internal const string Global6000FmsOffer =
+        "BA needs to add a small display reader to the simulator for the Global's FMS. Install it now? "
+        + "The simulator must be restarted once afterwards.";
+
+    /// <summary>
+    /// Shift+M on the Global: the FMS window. Offers BA's display package first when it is missing or
+    /// older than this BA's; the window opens either way once the pilot says yes, and says what it
+    /// waits for until the display answers.
+    /// </summary>
+    public void ShowGlobal6000FmsDialog()
+    {
+        if (currentAircraft is not IniBuildsGlobal6000Definition) return;
+        hotkeyManager.ExitInputHotkeyMode();
+
+        string? community = Patching.Global6000DuBridgePackage.FindCommunityFolder();
+        if (community == null)
+        {
+            announcer.AnnounceImmediate("Could not find the simulator's Community folder.");
+            return;
+        }
+        var state = Patching.Global6000DuBridgePackage.GetState(community);
+        if (state != Patching.Global6000DuBridgePackage.PackageState.Current && !global6000FmsPackageInstalled)
+        {
+            var answer = MessageBox.Show(this, Global6000FmsOffer, "Global FMS", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return;
+            if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory))
+            {
+                MessageBox.Show(this, "Could not install the display reader. The debug log says why.", "Global FMS",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            global6000FmsPackageInstalled = true;
+            // The client reads the package state at each install of its relay: start it afresh.
+            DisposeGlobal6000Fms();
+            MessageBox.Show(this, "Installed. Restart the simulator, then press Shift+M again.", "Global FMS",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        if (global6000FmsReaderSource == null)
+        {
+            try { global6000FmsReaderSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "coherent-g6000-fms-reader.js")); }
+            catch (Exception ex)
+            {
+                Utils.Logging.Log.Warn("Global6000", $"Could not read the FMS reader: {ex.Message}");
+                announcer.AnnounceImmediate("Global FMS not available.");
+                return;
+            }
+        }
+
+        var client = coherentGlobal6000Fms;
+        if (client == null)
+        {
+            string reader = global6000FmsReaderSource;
+            client = CoherentPmdgEfbClient.ForGlobal6000Fms(
+                () => global6000CasClient?.CurrentPageId,
+                () => reader,
+                () => global6000FmsPackageInstalled
+                    ? Patching.Global6000DuBridgePackage.PackageState.Outdated
+                    : Patching.Global6000DuBridgePackage.GetState(community));
+            coherentGlobal6000Fms = client;
+            client.Start();
+        }
+        var form = global6000FmsForm;
+        if (form == null || form.IsDisposed)
+        {
+            var c = client;
+            form = new Forms.FBWA380.FbwEfbForm(client, announcer, "Global FMS", "FMS", "FMS",
+                extraKeys: key =>
+                {
+                    if (Global6000FmsKeys.KeyFor(key) is not { } name) return false;
+                    c.EnqueueCommand("press_key", new Dictionary<string, string> { ["value"] = name });
+                    return true;
+                });
+            global6000FmsForm = form;
+            var f = form;
+            f.VisibleChanged += (_, _) => coherentGlobal6000Fms?.SetActive(!f.IsDisposed && f.Visible);
+        }
+        client.SetActive(true);
+        form.ShowForm();
+    }
+
+    private void DisposeGlobal6000Fms()
+    {
+        if (global6000FmsForm is { IsDisposed: false } form) form.Dispose();
+        global6000FmsForm = null;
+        if (coherentGlobal6000Fms is { } client)
+        {
+            client.Stop();
+            client.Dispose();
+        }
+        coherentGlobal6000Fms = null;
+    }
+
     /// <summary>Forms first, then their clients, on an aircraft switch and on exit.</summary>
     private void DisposeGlobal6000Efbs()
     {
+        DisposeGlobal6000Fms();
         for (int i = 0; i < 2; i++)
         {
             if (global6000EfbForm[i] is { IsDisposed: false } form) form.Dispose();

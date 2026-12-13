@@ -252,8 +252,8 @@ public partial class MainForm
                 }
                 else if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
                 {
-                    // The Global's FMS is project 2 (an EventBus agent); never fall through to the Fenix.
-                    announcer.AnnounceImmediate("Global FMS not available yet.");
+                    // The Global's FMS window, over BA's display package; never fall through to the Fenix.
+                    ShowGlobal6000FmsDialog();
                 }
                 else if (currentAircraft?.AircraftCode == "A320" || currentAircraft?.AircraftCode == "HW_A330")
                 {
