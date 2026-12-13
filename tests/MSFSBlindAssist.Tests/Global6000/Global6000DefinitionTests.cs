@@ -158,4 +158,78 @@ public sealed class Global6000DefinitionTests : IDisposable
         Assert.Equal("-1,200 feet per minute", IniBuildsGlobal6000Definition.TargetText(-1200, "feet per minute"));
         Assert.Equal("Not available", IniBuildsGlobal6000Definition.TargetText(null, "knots"));
     }
+
+    private static IniBuildsGlobal6000Definition SeededWith(string key, double value)
+    {
+        var def = new IniBuildsGlobal6000Definition();
+        def.ProcessSimVarUpdate(key, value, new GatedSpeechCapture());
+        return def;
+    }
+
+    [Fact]
+    public void TypedFrequency_SendsTheExactEvent_UnderACommaCulture()
+    {
+        CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+        var plan = SeededWith("G6K_VHF1_STBY_SET", 124.85).PlanTypedWrite("G6K_VHF1_STBY_SET", "121,5");
+        Assert.NotNull(plan);
+        Assert.Null(plan!.Value.Speak);
+        Assert.Equal(("COM_STBY_RADIO_SET_HZ", 121500000u), plan.Value.Event);
+    }
+
+    [Fact]
+    public void TypedValueAlreadyShown_IsSpokenNow_AndNotSent()
+    {
+        // Review Focus 2: no read-back will come, so the value is said straight away.
+        var plan = SeededWith("G6K_VHF1_STBY_SET", 121.5).PlanTypedWrite("G6K_VHF1_STBY_SET", "121.5");
+        Assert.Equal("VHF 1 Standby: 121.500", plan!.Value.Speak);
+        Assert.Null(plan.Value.Event);
+
+        var squawk = SeededWith("G6K_SQUAWK_SET", 4608).PlanTypedWrite("G6K_SQUAWK_SET", "1200");
+        Assert.Equal("Squawk: 1200", squawk!.Value.Speak);
+        Assert.Null(squawk.Value.Event);
+    }
+
+    [Fact]
+    public void TypedError_IsSpoken_AndNothingSent()
+    {
+        var plan = new IniBuildsGlobal6000Definition().PlanTypedWrite("G6K_NAV1_STBY_SET", "abc");
+        Assert.Equal("Type a number.", plan!.Value.Speak);
+        Assert.Null(plan.Value.Event);
+        var range = new IniBuildsGlobal6000Definition().PlanTypedWrite("G6K_MINS_RADIO_SET", "1200");
+        Assert.Equal("Radio minimums must be 5 to 999 feet.", range!.Value.Speak);
+    }
+
+    [Fact]
+    public void TypedWrite_IsNotPlannedForOtherKeys() =>
+        Assert.Null(new IniBuildsGlobal6000Definition().PlanTypedWrite("SWITCH_EXT_AC", "1"));
+
+    [Fact]
+    public void TypedFieldSeed_KeepsDecimals_AndDecodesTheSquawk()
+    {
+        CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+        var def = new IniBuildsGlobal6000Definition();
+        Assert.Equal("121.500", def.FormatTypedFieldSeed("G6K_VHF1_STBY_SET", 121.5));
+        Assert.Equal("2000", def.FormatTypedFieldSeed("G6K_SQUAWK_SET", 8192));
+        Assert.Null(def.FormatTypedFieldSeed("KNOB_ICE_WING", 1));
+        Assert.Null(new FlyByWireA320Definition().FormatTypedFieldSeed("COM_STANDBY_FREQUENCY_SET:1", 121.5));
+    }
+
+    [Fact]
+    public void Swap_ReadsBackTheNewActiveFrequency()
+    {
+        var def = SeededWith("G6K_VHF2_ACTIVE", 124.85);
+        var speech = new GatedSpeechCapture { Suppressed = true };
+        def.OnPanelButtonFiring("G6K_VHF2_SWAP");
+        def.ProcessSimVarUpdate("G6K_VHF2_ACTIVE", 121.5, speech);
+        Assert.Equal(new[] { "VHF 2 Active: 121.500" }, speech.All);
+    }
+
+    [Fact]
+    public void TransponderMode_WritesTheStockSimvar()
+    {
+        Assert.Equal("4 (>A:TRANSPONDER STATE:1, number)", IniBuildsGlobal6000Definition.TransponderModeRpn(4));
+        var v = new IniBuildsGlobal6000Definition().GetVariables()["G6K_XPDR_MODE"];
+        Assert.Equal(new[] { 1.0, 4.0 }, v.ValueDescriptions.Keys.OrderBy(k => k));
+        Assert.True(v.OnlyAnnounceValueDescriptionMatches);
+    }
 }

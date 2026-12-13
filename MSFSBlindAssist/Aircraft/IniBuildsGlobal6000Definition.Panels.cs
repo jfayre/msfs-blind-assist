@@ -144,7 +144,11 @@ public partial class IniBuildsGlobal6000Definition
             Units = "number",
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            ValueDescriptions = new Dictionary<double, string> { [1] = "Standby", [4] = "Auto" }
+            // The panel's mode word combines this with its TCAS mode (STBY, ON, TA ONLY, TA/RA, AUTO;
+            // ini-g6000-ctp.js): the simvar alone is standby (1) or on with altitude (4). 0 (off, a
+            // cold aircraft) the panel also shows as STBY, and is not offered.
+            OnlyAnnounceValueDescriptionMatches = true,
+            ValueDescriptions = new Dictionary<double, string> { [1] = "Standby", [4] = "On" }
         };
         g["G6K_XPDR_IDENT"] = Evt("XPNDR_IDENT_ON", "Ident");
 

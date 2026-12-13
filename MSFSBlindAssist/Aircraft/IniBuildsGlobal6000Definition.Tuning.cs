@@ -1,0 +1,110 @@
+using System.Globalization;
+using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.SimConnect;
+using MSFSBlindAssist.Utils.Logging;
+
+namespace MSFSBlindAssist.Aircraft;
+
+/// <summary>
+/// The Radios, Transponder and Minimums write paths. A typed field is checked by
+/// <see cref="Global6000Tuning"/>, sent with <c>SendEvent</c> and its exact parameter (the calculator
+/// path is float32), and read back once from the aircraft (<see cref="ExpectReadback"/>), so BA never
+/// reports a value the aircraft did not take. A swap reads back the new active frequency.
+/// </summary>
+public partial class IniBuildsGlobal6000Definition
+{
+    /// <summary>What a typed tuning field does: speak now (an error, or a value already shown), or
+    /// send an event, or run an RPN write.</summary>
+    internal readonly record struct TypedWrite(string? Speak, (string Event, uint Param)? Event, string? Rpn);
+
+    /// <summary>The write for <paramref name="text"/> typed into <paramref name="varKey"/>, or null when
+    /// the key is not a tuning field.</summary>
+    internal TypedWrite? PlanTypedWrite(string varKey, string text)
+    {
+        if (Global6000Tuning.FieldFor(varKey) is not { } field) return null;
+        if (!Global6000Tuning.TryParse(field, text, out double value, out string error))
+            return new TypedWrite(error, null, null);
+
+        double? cached = _lastValue.TryGetValue(varKey, out double c) ? c : null;
+        if (Global6000Tuning.IsUnchanged(cached, value, field)
+            && GetVariables().TryGetValue(varKey, out var def))
+            return new TypedWrite(Describe(def, cached!.Value, varKey), null, null);
+
+        return new TypedWrite(null, Global6000Tuning.KEventWrite(varKey, value), TypedRpn(varKey, value));
+    }
+
+    /// <summary>The RPN write of a typed field that is not a K: event (the radar tilt, Task 4), or null.</summary>
+    private static string? TypedRpn(string varKey, double value) => null;
+
+    public override bool HandleUITypedText(string varKey, string text, SimVarDefinition varDef,
+        SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
+        if (PlanTypedWrite(varKey, text) is not { } plan) return base.HandleUITypedText(varKey, text, varDef, simConnect, announcer);
+
+        if (plan.Speak != null)
+        {
+            // A validation error, or the value already shown: no read-back will come (CORE-7).
+            announcer.Announce(plan.Speak);
+            return true;
+        }
+
+        if (plan.Event is { } evt)
+        {
+            ExpectReadback(varKey);
+            simConnect.SendEvent(evt.Event, evt.Param);
+            return true;
+        }
+
+        if (plan.Rpn is { } rpn)
+        {
+            if (!simConnect.CanExecuteCalculatorCode)
+            {
+                announcer.AnnounceImmediate("Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global.");
+                return true;
+            }
+            ExpectReadback(varKey);
+            simConnect.ExecuteCalculatorCodeUnique(rpn);
+            return true;
+        }
+
+        Log.Debug("Global6000", $"Typed field {varKey} has no write");
+        return true;
+    }
+
+    public override string? FormatTypedFieldSeed(string varKey, double value) => Global6000Tuning.FormatValue(varKey, value);
+
+    /// <summary>The transponder mode write: the stock simvar, which the tuning panel shows as STBY (1)
+    /// or ON/AUTO (4, its TCAS mode decides the word; measured 2026-12-12).</summary>
+    internal static string TransponderModeRpn(double value) =>
+        string.Create(CultureInfo.InvariantCulture, $"{value:0} (>A:TRANSPONDER STATE:1, number)");
+
+    /// <summary>The tuning combos that are not L:var pairs. True when handled.</summary>
+    private bool TryHandleTuningSet(string varKey, double value, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
+        if (varKey != "G6K_XPDR_MODE") return false;
+        if (!simConnect.CanExecuteCalculatorCode)
+        {
+            announcer.AnnounceImmediate("Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global.");
+            return true;
+        }
+        // The combo's new value is the screen reader's to say (CORE-7): its read-back stays silent.
+        NoteOwnWrite(varKey);
+        simConnect.ExecuteCalculatorCodeUnique(TransponderModeRpn(value));
+        return true;
+    }
+
+    /// <summary>A swap's read-back is the new active frequency, spoken once from the aircraft.</summary>
+    public override void OnPanelButtonFiring(string varKey)
+    {
+        base.OnPanelButtonFiring(varKey);
+        if (varKey.StartsWith("G6K_", StringComparison.Ordinal) && varKey.EndsWith("_SWAP", StringComparison.Ordinal))
+            ExpectReadback(varKey[..^"_SWAP".Length] + "_ACTIVE");
+    }
+
+    /// <summary>Ident has no state to read back, so it says it was pressed (CORE-7).</summary>
+    public override void OnPanelButtonFired(string varKey, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
+        base.OnPanelButtonFired(varKey, simConnect, announcer);
+        if (varKey == "G6K_XPDR_IDENT") announcer.Announce("Ident pressed");
+    }
+}

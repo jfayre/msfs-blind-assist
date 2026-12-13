@@ -341,6 +341,13 @@ public interface IAircraftDefinition
         SimConnect.SimConnectManager simConnect, Accessibility.ScreenReaderAnnouncer announcer) => false;
 
     /// <summary>
+    /// The text a typed panel field shows for its current value (its <c>CurrentValueSourceKey</c>),
+    /// or null for the whole number MainForm shows by default. The Global's frequencies keep their
+    /// decimals and its squawk is decoded from BCD16. Default: null, so every other aircraft is unchanged.
+    /// </summary>
+    string? FormatTypedFieldSeed(string varKey, double value) => null;
+
+    /// <summary>
     /// Engage the autopilot for the universal auto-AP-engage feature. The default fires the
     /// stock <c>AUTOPILOT_ON</c> event. Aircraft whose autopilot ignores or misreads that event
     /// override this to press their own engage switch: the PMDG jets (CMD A on the 737, A/P L on

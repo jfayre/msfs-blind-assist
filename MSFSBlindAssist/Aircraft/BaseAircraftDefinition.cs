@@ -912,6 +912,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     public virtual bool HandleUITypedText(string varKey, string text, SimConnect.SimVarDefinition varDef,
         SimConnect.SimConnectManager simConnect, ScreenReaderAnnouncer announcer) => false;
 
+    /// <summary>Default: null, and MainForm seeds a typed field with the whole number as always.</summary>
+    public virtual string? FormatTypedFieldSeed(string varKey, double value) => null;
+
     /// <summary>
     /// Default autopilot engage: the stock <c>AUTOPILOT_ON</c> event (idempotent in the stock
     /// autopilot). Aircraft whose own autopilot ignores it override this: the PMDG jets press

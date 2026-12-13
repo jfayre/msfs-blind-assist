@@ -1077,8 +1077,10 @@ public partial class MainForm
                     {
                         if (currentSimVarValues.TryGetValue(srcKey, out double cur))
                         {
-                            textBox.Text = ((int)Math.Round(cur)).ToString(
-                                System.Globalization.CultureInfo.InvariantCulture);
+                            // The aircraft's own text first (the Global's frequencies keep their
+                            // decimals); every other field shows the whole number as always.
+                            textBox.Text = currentAircraft.FormatTypedFieldSeed(varKey, cur)
+                                ?? ((int)Math.Round(cur)).ToString(System.Globalization.CultureInfo.InvariantCulture);
                             textBox.SelectAll();
                         }
                     };
