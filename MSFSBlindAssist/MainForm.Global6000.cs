@@ -179,6 +179,8 @@ public partial class MainForm
     private readonly Global6000CasTracker global6000CasTracker = new();
     private Forms.Global6000.Global6000CasForm? global6000CasForm;
     private System.Windows.Forms.Timer? global6000CasSummaryTimer;
+    // EXEC pending, FMS messages and the scratchpad's reply, from the CAS agent's poll.
+    private readonly Global6000FmsEvents global6000FmsEvents = new();
 
     /// <summary>Starts the CAS reader (idempotent): on load and on a switch to the Global.</summary>
     private void StartGlobal6000Cas(IniBuildsGlobal6000Definition global)
@@ -188,6 +190,7 @@ public partial class MainForm
         global.MirrorReachable = () => global6000CasClient?.IsAlive == true;
         if (global6000CasClient != null) return;
         global6000CasTracker.Reset();
+        global6000FmsEvents.Reset();
         var client = new CoherentGlobal6000CasClient();
         client.Reconnected += () => SafeBeginInvoke(() =>
         {
@@ -196,6 +199,17 @@ public partial class MainForm
         client.ListReceived += list => SafeBeginInvoke(() =>
         {
             if (ReferenceEquals(global6000CasClient, client)) OnGlobal6000CasList(list);
+        });
+        // The FMS's own events, queued (never interrupting a CAS warning); a new subscription is a baseline.
+        client.Reconnected += () => SafeBeginInvoke(() =>
+        {
+            if (ReferenceEquals(global6000CasClient, client)) global6000FmsEvents.Reset();
+        });
+        client.FmsStateReceived += state => SafeBeginInvoke(() =>
+        {
+            if (!ReferenceEquals(global6000CasClient, client)) return;
+            bool windowShown = global6000FmsForm is { IsDisposed: false, Visible: true };
+            foreach (var line in global6000FmsEvents.Take(state, windowShown)) announcer.Announce(line);
         });
         // G6K-8: the agent's mirror seeds are taken silently.
         client.Installing += () => SafeBeginInvoke(() =>

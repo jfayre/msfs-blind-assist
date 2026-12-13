@@ -46,6 +46,10 @@ namespace MSFSBlindAssist.SimConnect
         /// reloaded view or flight), before that subscription's first list: the next list is a baseline.</summary>
         public event Action? Reconnected;
 
+        /// <summary>The FMS's events on each good poll (EXEC pending, messages, the scratchpad's reply),
+        /// raised on a background thread; <see cref="Aircraft.Global6000FmsEvents"/> diffs them.</summary>
+        public event Action<Aircraft.Global6000FmsEvents.FmsState>? FmsStateReceived;
+
         /// <summary>Raised on a background thread just before the agent script is sent to a view. A fresh
         /// install seeds the radar and transponder mirror L:vars (G6K-8), which BA takes silently.</summary>
         public event Action? Installing;
@@ -142,6 +146,13 @@ namespace MSFSBlindAssist.SimConnect
                 _instanceId = p.inst;
                 _lastSeq = -1;
                 try { Reconnected?.Invoke(); } catch { }
+            }
+            if (p.fms != null)
+            {
+                var fms = new Aircraft.Global6000FmsEvents.FmsState(p.fms.execPending, p.fms.scratchpad?.pilot,
+                    p.fms.scratchpad?.copilot, p.fms.messages ?? new List<string>());
+                try { FmsStateReceived?.Invoke(fms); }
+                catch (Exception ex) { Log.Debug("SimConnect", $"Global 6000 FmsStateReceived: {ex.Message}"); }
             }
             if (p.active == null || p.seq == _lastSeq) return;
             _lastSeq = p.seq;
@@ -327,6 +338,20 @@ namespace MSFSBlindAssist.SimConnect
             public string? inst { get; set; }
             public long seq { get; set; }
             public List<CasEntry>? active { get; set; }
+            public FmsPoll? fms { get; set; }
+        }
+
+        private sealed class FmsPoll
+        {
+            public bool execPending { get; set; }
+            public ScratchpadPoll? scratchpad { get; set; }
+            public List<string>? messages { get; set; }
+        }
+
+        private sealed class ScratchpadPoll
+        {
+            public string? pilot { get; set; }
+            public string? copilot { get; set; }
         }
 
         private sealed class CasEntry

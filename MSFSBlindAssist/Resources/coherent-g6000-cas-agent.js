@@ -196,8 +196,51 @@
     if (now !== x.last) writeMirror(x, now);
   }
 
+  // The FMS's own events (Global6000FmsEvents speaks them): EXEC pending and the message list of
+  // each FMS, and each keypad's scratchpad reply. Shapes measured live 2026-12-13: EXEC pending is a
+  // bool; the message set is {new:[{descriptor:{text}}], old:[...]} and only "new" (unseen) counts.
+  function installFms(s, bus) {
+    if (s.fms || !bus) return;
+    var f = { exec: [false, false], msgs: [[], []], sp: { pilot: '', copilot: '' } };
+    s.fms = f;
+    var sub = bus.getSubscriber();
+    [1, 2].forEach(function (n) {
+      sub.on('fms_modified_pending_exec_' + n).handle(function (v) { f.exec[n - 1] = v === true; });
+      sub.on('fms_message_active_set_' + n).handle(function (v) {
+        var out = [];
+        var list = v && v['new'];
+        if (list && list.length) {
+          for (var i = 0; i < list.length; i++) {
+            var t = list[i] && list[i].descriptor && list[i].descriptor.text;
+            if (typeof t === 'string' && t) out.push(t);
+          }
+        }
+        f.msgs[n - 1] = out;
+      });
+    });
+    ['pilot', 'copilot'].forEach(function (side) {
+      sub.on('mkp_scratchpad_display_' + side).handle(function (v) {
+        f.sp[side] = (v && typeof v.message === 'string') ? v.message : '';
+      });
+    });
+  }
+
+  function fmsState(s) {
+    var f = s.fms;
+    if (!f) return { execPending: false, scratchpad: { pilot: '', copilot: '' }, messages: [] };
+    var seen = {}, msgs = [];
+    for (var n = 0; n < 2; n++) {
+      for (var i = 0; i < f.msgs[n].length; i++) {
+        var t = f.msgs[n][i];
+        if (!seen.hasOwnProperty(t)) { seen[t] = 1; msgs.push(t); }
+      }
+    }
+    return { execPending: f.exec[0] || f.exec[1], scratchpad: { pilot: f.sp.pilot, copilot: f.sp.copilot }, messages: msgs };
+  }
+
   var radarBus = findBus();
   if (state) {
+    try { installFms(state, radarBus); } catch (e) { /* the CAS list keeps working without the FMS events */ }
     try { installRadar(state, radarBus); } catch (e) { /* the CAS list keeps working without the radar */ }
     try { installXpdr(state, radarBus); } catch (e) { /* as above */ }
   }
@@ -208,7 +251,7 @@
       if (!s) return { ok: false, error: 'no bus' };
       try { pollRadar(s, radarBus); } catch (e) { /* as above */ }
       try { pollXpdr(s, radarBus); } catch (e) { /* as above */ }
-      return { ok: true, inst: s.inst, seq: s.seq, active: s.active };
+      return { ok: true, inst: s.inst, seq: s.seq, active: s.active, fms: fmsState(s) };
     }
   };
 

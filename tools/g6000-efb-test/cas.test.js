@@ -90,6 +90,29 @@ test('the subscription id survives a reinstall and differs in a new window', () 
   assert.notStrictEqual(other.poll().inst, first);
 });
 
+// The FMS's own events (the FMS window plan, Task 6), heard on the same synced bus. Shapes measured
+// live 2026-12-13: EXEC pending is a bool per FMS; the message set is {new:[{descriptor:{text}}], old:[...]}.
+function pub(s, topic, v) { s.handlers.filter(h => h[0] === topic).forEach(h => h[1](v)); }
+const msg = text => ({ descriptor: { ident: text.replace(/ /g, '_'), text, severity: 'advisory' }, section: 'new' });
+
+test('pollCarriesFmsState', () => {
+  const s = setup(true);
+  s.install();
+  let f = JSON.parse(JSON.stringify(s.poll().fms));
+  assert.deepStrictEqual(f, { execPending: false, scratchpad: { pilot: '', copilot: '' }, messages: [] });
+  pub(s, 'fms_modified_pending_exec_2', true);
+  pub(s, 'mkp_scratchpad_display_pilot', { text: 'KJFK', armed: false, message: 'INVALID ENTRY', line: 0 });
+  pub(s, 'fms_message_active_set_1', { new: [msg('NO FLIGHT PLAN'), msg('CHECK SPEEDS')], old: [msg('OLD ONE')] });
+  pub(s, 'fms_message_active_set_2', { new: [msg('NO FLIGHT PLAN')], old: [] });
+  f = JSON.parse(JSON.stringify(s.poll().fms));
+  assert.deepStrictEqual(f, { execPending: true, scratchpad: { pilot: 'INVALID ENTRY', copilot: '' }, messages: ['NO FLIGHT PLAN', 'CHECK SPEEDS'] });
+  pub(s, 'fms_modified_pending_exec_2', false);
+  pub(s, 'fms_message_active_set_1', null);
+  f = JSON.parse(JSON.stringify(s.poll().fms));
+  assert.strictEqual(f.execPending, false);
+  assert.deepStrictEqual(f.messages, ['NO FLIGHT PLAN']);
+});
+
 test('the agent is ES5', () => {
   const src = fs.readFileSync(AGENT, 'utf8');
   assert.doesNotMatch(src, /=>/);
