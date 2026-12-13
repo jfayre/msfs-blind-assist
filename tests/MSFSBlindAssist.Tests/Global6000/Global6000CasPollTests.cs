@@ -64,4 +64,21 @@ public class Global6000CasPollTests
         c.ProcessPoll(Poll("a", 1));
         Assert.Equal(1, n.Lists);
     }
+
+    // The radar and transponder mirrors (G6K-8) reach the aircraft only while the agent answers:
+    // BA refuses their writes when no good poll came for AliveMs.
+    [Fact]
+    public void IsAlive_FollowsTheLastGoodPoll()
+    {
+        long now = 1_000_000;
+        using var c = new CoherentGlobal6000CasClient { Ticks = () => now };
+        Assert.False(c.IsAlive);
+        c.ProcessPoll(Poll("a", 1));
+        Assert.True(c.IsAlive);
+        now += CoherentGlobal6000CasClient.AliveMs - 1;
+        Assert.True(c.IsAlive);
+        c.ProcessPoll("{\"ok\":false}");
+        now += 2;
+        Assert.False(c.IsAlive);
+    }
 }

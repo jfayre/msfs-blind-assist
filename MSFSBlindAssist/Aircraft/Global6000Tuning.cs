@@ -161,12 +161,13 @@ internal static class Global6000Tuning
     }
 
     /// <summary>True when the typed value is what the aircraft already shows, so no read-back will
-    /// come and the value is spoken straight away. A squawk's cached value is the BCD16 word.</summary>
+    /// come and the value is spoken straight away. A squawk's cached value is the BCD16 word. Compared
+    /// as spoken: SimConnect hands a frequency back with float noise (121.5 as 121.49999237).</summary>
     internal static bool IsUnchanged(double? cached, double typed, TuningField field)
     {
         if (cached is not double c) return false;
         if (field == TuningField.Squawk) return SquawkFromBcd16(c) == ((int)typed).ToString("D4", CultureInfo.InvariantCulture);
-        return Math.Abs(c - typed) < 1e-6;
+        return Format(field, c) == Format(field, typed);
     }
 
     /// <summary>A NAV frequency change speaks only while its radio is on Manual (1); on Auto the FMS

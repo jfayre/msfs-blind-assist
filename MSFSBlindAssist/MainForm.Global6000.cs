@@ -78,8 +78,11 @@ public partial class MainForm
     private System.Windows.Forms.Timer? global6000CasSummaryTimer;
 
     /// <summary>Starts the CAS reader (idempotent): on load and on a switch to the Global.</summary>
-    private void StartGlobal6000Cas()
+    private void StartGlobal6000Cas(IniBuildsGlobal6000Definition global)
     {
+        // G6K-8: the radar and traffic-mode writes are refused while the agent does not answer; read
+        // the field, so the definition follows whichever client runs.
+        global.MirrorReachable = () => global6000CasClient?.IsAlive == true;
         if (global6000CasClient != null) return;
         global6000CasTracker.Reset();
         var client = new CoherentGlobal6000CasClient();
@@ -90,6 +93,11 @@ public partial class MainForm
         client.ListReceived += list => SafeBeginInvoke(() =>
         {
             if (ReferenceEquals(global6000CasClient, client)) OnGlobal6000CasList(list);
+        });
+        // G6K-8: the agent's mirror seeds are taken silently.
+        client.Installing += () => SafeBeginInvoke(() =>
+        {
+            if (ReferenceEquals(global6000CasClient, client) && currentAircraft is IniBuildsGlobal6000Definition g) g.BeginMirrorSettle();
         });
         global6000CasClient = client;
 

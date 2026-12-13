@@ -568,8 +568,8 @@ public partial class MainForm : Form
             StartHS787IrsMonitor();
 
         // The Global 6000's CAS messages are read continuously, so a caution is spoken as it posts.
-        if (currentAircraft is IniBuildsGlobal6000Definition)
-            StartGlobal6000Cas();
+        if (currentAircraft is IniBuildsGlobal6000Definition global6000)
+            StartGlobal6000Cas(global6000);
 
         // iFly 737 MAX8: start the shared-memory SDK bridge (independent of SimConnect —
         // it works whenever the sim + iFly plugin are running). Generic announcements

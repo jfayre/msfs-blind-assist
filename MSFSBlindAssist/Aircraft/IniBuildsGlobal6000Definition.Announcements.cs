@@ -27,10 +27,17 @@ public partial class IniBuildsGlobal6000Definition
     private readonly Global6000SwitchBurst _burst = new();
     private readonly Dictionary<string, double> _lastValue = new();
     private readonly Dictionary<string, DateTime> _ownWrites = new();
-    private readonly Dictionary<string, DateTime> _readbacks = new();
+    private readonly Dictionary<string, (DateTime At, bool SpeakIfUnchanged)> _readbacks = new();
     private HashSet<string>? _panelSwitchKeys;
     private System.Windows.Forms.Timer? _burstTimer;
     private ScreenReaderAnnouncer? _burstAnnouncer;
+    private System.Windows.Forms.Timer? _readbackTimer;
+    private ScreenReaderAnnouncer? _readbackAnnouncer;
+    private DateTime _mirrorSettleUntil = DateTime.MinValue;
+
+    /// <summary>How long after the CAS agent is sent to a view its mirror seeds are taken silently: a
+    /// fresh install writes the radar and transponder mirror L:vars (G6K-8), which are not cockpit changes.</summary>
+    internal const int MirrorSettleMs = 5000;
 
     private HashSet<string> PanelSwitchKeys => _panelSwitchKeys ??= GetPanelControls()
         .SelectMany(p => p.Value)
@@ -45,18 +52,60 @@ public partial class IniBuildsGlobal6000Definition
 
     /// <summary>Marks a tuning write: the next change of <paramref name="varKey"/> within
     /// <see cref="ReadbackWindowMs"/> is its read-back, spoken once from the aircraft's value
-    /// (CORE-7), muted row or not, and never counted by the burst gate (G6K-6).</summary>
-    internal void ExpectReadback(string varKey) => _readbacks[varKey] = Clock();
+    /// (CORE-7), muted row or not, and never counted by the burst gate (G6K-6). When no change comes
+    /// (the aircraft kept its value, an unpowered radio), the window's end says the aircraft's value,
+    /// unless <paramref name="speakIfUnchanged"/> is false (a side effect that may not happen).</summary>
+    internal void ExpectReadback(string varKey, bool speakIfUnchanged = true)
+    {
+        _readbacks[varKey] = (Clock(), speakIfUnchanged);
+        if (_readbackTimer == null)
+        {
+            _readbackTimer = new System.Windows.Forms.Timer { Interval = 250 };
+            _readbackTimer.Tick += (_, _) =>
+            {
+                foreach (var line in TakeExpiredReadbacks()) _readbackAnnouncer?.Announce(line);
+                if (_readbacks.Count == 0) _readbackTimer?.Stop();
+            };
+        }
+        _readbackTimer.Start();
+    }
 
     private bool TakeReadback(string varKey)
     {
-        if (!_readbacks.Remove(varKey, out var at)) return false;
-        return (Clock() - at).TotalMilliseconds <= ReadbackWindowMs;
+        if (!_readbacks.Remove(varKey, out var r)) return false;
+        return (Clock() - r.At).TotalMilliseconds <= ReadbackWindowMs;
     }
+
+    /// <summary>The read-backs whose window ended with no change: each says the value the aircraft
+    /// still has, or that it gave none, so a typed value is never met with silence.</summary>
+    internal List<string> TakeExpiredReadbacks()
+    {
+        var lines = new List<string>();
+        foreach (var (key, r) in _readbacks.ToList())
+        {
+            if ((Clock() - r.At).TotalMilliseconds <= ReadbackWindowMs) continue;
+            _readbacks.Remove(key);
+            if (!r.SpeakIfUnchanged || !GetVariables().TryGetValue(key, out var def)) continue;
+            lines.Add(_lastValue.TryGetValue(key, out double value) && Describe(def, value, key) is { } line
+                ? line
+                : $"{def.DisplayName}: no answer from the aircraft");
+        }
+        return lines;
+    }
+
+    /// <summary>The CAS agent is about to be sent to a view: its mirror seeds are taken silently for
+    /// <see cref="MirrorSettleMs"/> (G6K-8), so a new flight does not speak the radar's defaults.</summary>
+    internal void BeginMirrorSettle() => _mirrorSettleUntil = Clock().AddMilliseconds(MirrorSettleMs);
+
+    /// <summary>A key whose L:var is BA's own mirror of a bus setting (G6K-8).</summary>
+    private bool IsMirrorKey(string varKey) =>
+        GetVariables().TryGetValue(varKey, out var d)
+        && (Global6000Radar.IsMirror(d.Name) || d.Name == TransponderModeLvar);
 
     public override bool ProcessSimVarUpdate(string varName, double value, ScreenReaderAnnouncer announcer)
     {
         if (base.ProcessSimVarUpdate(varName, value, announcer)) return true;
+        _readbackAnnouncer = announcer;
 
         bool panelSwitch = PanelSwitchKeys.Contains(varName);
         bool navTuning = Global6000Tuning.NavTuningKeyFor.Values.Contains(varName);
@@ -86,6 +135,9 @@ public partial class IniBuildsGlobal6000Definition
             }
             return true;
         }
+
+        // The CAS agent's seed of a mirror L:var just after it was sent to a view: kept, not spoken or counted.
+        if (Clock() < _mirrorSettleUntil && IsMirrorKey(varName)) return true;
 
         // A NAV frequency the FMS retuned on Auto: kept, never spoken or counted (owner, 2026-12-12).
         if (Global6000Tuning.NavTuningKeyFor.TryGetValue(varName, out var tuningKey)
@@ -152,6 +204,11 @@ public partial class IniBuildsGlobal6000Definition
         _lastValue.Clear();
         _ownWrites.Clear();
         _readbacks.Clear();
+        _readbackTimer?.Stop();
+        _readbackTimer?.Dispose();
+        _readbackTimer = null;
+        _readbackAnnouncer = null;
+        _mirrorSettleUntil = DateTime.MinValue;
     }
 
     public override void OnVariableCacheCleared()

@@ -24,6 +24,7 @@ public partial class IniBuildsGlobal6000Definition
         if (Global6000Tuning.FieldFor(varKey) is not { } field) return null;
         if (!Global6000Tuning.TryParse(field, text, out double value, out string error))
             return new TypedWrite(error, null, null);
+        if (MirrorRefusal(varKey, value) is { } refusal) return new TypedWrite(refusal, null, null);
 
         double? cached = _lastValue.TryGetValue(varKey, out double c) ? c : null;
         if (Global6000Tuning.IsUnchanged(cached, value, field)
@@ -40,9 +41,26 @@ public partial class IniBuildsGlobal6000Definition
             ? Global6000Radar.WriteRpn(def.Name, value)
             : null;
 
+    /// <summary>Whether the CAS agent answers (<c>CoherentGlobal6000CasClient.IsAlive</c>), set by MainForm
+    /// while the client runs. Null (no client) counts as not answering.</summary>
+    internal Func<bool>? MirrorReachable { get; set; }
+
+    internal const string MirrorDownText = "Not available: BA has no connection to the aircraft's displays.";
+
+    /// <summary>Why a write to a bus-mirrored setting cannot reach the aircraft now, or null. The radar
+    /// and the transponder's traffic modes (TA Only, TA/RA, Auto) travel only through the CAS agent
+    /// (G6K-8): with it down, BA would report a value the aircraft never got. Standby and On need only the
+    /// transponder state, which BA writes itself.</summary>
+    internal string? MirrorRefusal(string varKey, double value)
+    {
+        bool needsAgent = varKey == "G6K_XPDR_MODE" ? value >= 2 : IsMirrorKey(varKey);
+        return needsAgent && MirrorReachable?.Invoke() != true ? MirrorDownText : null;
+    }
+
     public override bool HandleUITypedText(string varKey, string text, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
+        _readbackAnnouncer = announcer;
         if (PlanTypedWrite(varKey, text) is not { } plan) return base.HandleUITypedText(varKey, text, varDef, simConnect, announcer);
 
         if (plan.Speak != null)
@@ -100,6 +118,11 @@ public partial class IniBuildsGlobal6000Definition
             announcer.AnnounceImmediate("Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global.");
             return true;
         }
+        if (MirrorRefusal(varKey, value) is { } refusal)
+        {
+            announcer.AnnounceImmediate(refusal);
+            return true;
+        }
         // The combo's new value is the screen reader's to say (CORE-7): its read-back stays silent.
         NoteOwnWrite(varKey);
         if (!radar)
@@ -110,23 +133,34 @@ public partial class IniBuildsGlobal6000Definition
 
         // BA's own mirror: the L:var alone, never the pair (G6K-8). The agent publishes it on its next poll.
         simConnect.ExecuteCalculatorCodeUnique(Global6000Radar.WriteRpn(varKey, value));
+        // Auto tilt coming on is something the screen reader cannot say: spoken once if it changed,
+        // never counted.
         foreach (var autoTilt in Global6000Radar.AutoTiltOnPowerOn(varKey, value))
+        {
+            ExpectReadback(autoTilt, speakIfUnchanged: false);
             simConnect.ExecuteCalculatorCodeUnique(Global6000Radar.WriteRpn(autoTilt, 1));
+        }
         return true;
     }
 
-    /// <summary>A swap's read-back is the new active frequency, spoken once from the aircraft.</summary>
+    /// <summary>A swap's read-back is the new active frequency, spoken once from the aircraft. The
+    /// standby it moves is the swap's own echo; a NAV swap that takes the radio off Auto says so once.</summary>
     public override void OnPanelButtonFiring(string varKey)
     {
         base.OnPanelButtonFiring(varKey);
-        if (varKey.StartsWith("G6K_", StringComparison.Ordinal) && varKey.EndsWith("_SWAP", StringComparison.Ordinal))
-            ExpectReadback(varKey[..^"_SWAP".Length] + "_ACTIVE");
+        if (!varKey.StartsWith("G6K_", StringComparison.Ordinal) || !varKey.EndsWith("_SWAP", StringComparison.Ordinal)) return;
+        string radio = varKey[..^"_SWAP".Length];
+        ExpectReadback(radio + "_ACTIVE");
+        NoteOwnWrite(radio + "_STBY_SET");
+        if (Global6000Tuning.NavTuningKeyFor.TryGetValue(radio + "_ACTIVE", out var tuningKey))
+            ExpectReadback(tuningKey, speakIfUnchanged: false);
     }
 
     /// <summary>Ident has no state to read back, so it says it was pressed (CORE-7).</summary>
     public override void OnPanelButtonFired(string varKey, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
         base.OnPanelButtonFired(varKey, simConnect, announcer);
+        _readbackAnnouncer = announcer;
         if (varKey == "G6K_XPDR_IDENT") announcer.Announce("Ident pressed");
     }
 }

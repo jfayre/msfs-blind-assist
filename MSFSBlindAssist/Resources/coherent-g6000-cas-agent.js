@@ -43,8 +43,10 @@
   // The weather radar mirror (G6K-8). The radar has no sim variable: its settings live only on the bus
   // (wx_radar_*), so BA's own L:vars MSFSBA_G6K_RADAR_<SETTING>_<SIDE> follow each topic, and a change BA
   // writes to one is published on the next poll. Seeding never publishes, so loading BA never moves the
-  // radar. A difference within HOLD_MS of a bus delivery is the L:var write still landing, not BA's change.
-  var HOLD_MS = 1000;
+  // radar. SetSimVarValue lands asynchronously, seconds late during an aircraft load: after each write
+  // the row holds until the L:var reads back what was written, so the old value is never taken for BA's
+  // change; a write unconfirmed after CONFIRM_MS is sent again, never published.
+  var CONFIRM_MS = 5000;
   var POWER = ['STBY', 'ON', 'TEST'];
   var MODE = ['WX', 'WX_TURB', 'TURB', 'MAP'];
   var SETTINGS = [
@@ -69,6 +71,22 @@
     return code;
   }
 
+  // A mirror row ({lvar, last, pending, pendingAt}): writeMirror records what the agent wrote;
+  // confirmed reads it back and says whether the row may be compared (its write landed).
+  function writeMirror(row, code) {
+    row.last = code;
+    row.pending = code;
+    row.pendingAt = Date.now();
+    SimVar.SetSimVarValue(row.lvar, 'number', code);
+  }
+
+  function confirmed(row, code) {
+    if (row.pending === null) return true;
+    if (code === row.pending) { row.pending = null; return true; }
+    if (Date.now() - row.pendingAt >= CONFIRM_MS) writeMirror(row, row.pending);
+    return false;
+  }
+
   function installRadar(s, bus) {
     if (s.radar || !bus || typeof SimVar === 'undefined') return;
     var radar = { rows: [] };
@@ -82,17 +100,13 @@
           lvar: 'L:MSFSBA_G6K_RADAR_' + setting[0] + '_' + sides[di],
           topic: 'wx_radar_' + setting[1] + '_' + sides[di].toLowerCase(),
           last: null,
-          heardAt: -Infinity
+          pending: null,
+          pendingAt: 0
         };
         radar.rows.push(row);
         // The panel's own value before anything was published; the tilt has none, so it keeps the L:var.
-        if (setting[2] !== null) {
-          row.last = setting[2];
-          SimVar.SetSimVarValue(row.lvar, 'number', setting[2]);
-        } else {
-          row.last = SimVar.GetSimVarValue(row.lvar, 'number');
-        }
-        row.heardAt = Date.now();
+        if (setting[2] !== null) writeMirror(row, setting[2]);
+        else row.last = SimVar.GetSimVarValue(row.lvar, 'number');
         // The bus replays a cached topic on subscribe, which overrides the default above.
         bus.getSubscriber().on(row.topic).handle(heard(row));
       }
@@ -102,10 +116,7 @@
   function heard(row) {
     return function (value) {
       var code = encode(row.setting, value);
-      if (code === null) return;
-      row.last = code;
-      row.heardAt = Date.now();
-      SimVar.SetSimVarValue(row.lvar, 'number', code);
+      if (code !== null) writeMirror(row, code);
     };
   }
 
@@ -114,7 +125,7 @@
     for (var i = 0; i < s.radar.rows.length; i++) {
       var row = s.radar.rows[i];
       var code = SimVar.GetSimVarValue(row.lvar, 'number');
-      if (code === row.last || Date.now() - row.heardAt < HOLD_MS) continue;
+      if (!confirmed(row, code) || code === row.last) continue;
       var value = decode(row.setting, code);
       if (value === null) continue;
       row.last = code;
@@ -127,14 +138,17 @@
   // usersetting_sync_cross_trafficOperatingMode as {value, syncTime}; a view takes the newest syncTime
   // (ini-g6000-ctp.js, measured 2026-12-13). L:MSFSBA_G6K_XPDR_MODE holds the word: 0 STBY, 1 ON, 2 TA
   // ONLY, 3 TA/RA, 4 AUTO. BA writes the transponder state itself; this publishes the traffic setting.
-  var XPDR_LVAR = 'L:MSFSBA_G6K_XPDR_MODE';
   var TRAFFIC_SYNC = 'usersetting_sync_cross_trafficOperatingMode';
   var ALTITUDE_SYNC = 'usersetting_sync_cross_trafficAltitudeMode';
   var TRAFFIC_FOR_CODE = ['Standby', 'Standby', 'TAOnly', 'Operating', 'Auto'];
 
-  function xpdrCode(x) {
+  function transponderOn() {
     var st = SimVar.GetSimVarValue('TRANSPONDER STATE:1', 'number');
-    if (st !== 3 && st !== 4 && st !== 5) return 0;
+    return st === 3 || st === 4 || st === 5;
+  }
+
+  function xpdrCode(x) {
+    if (!transponderOn()) return 0;
     if (x.traffic === 'TAOnly') return 2;
     if (x.traffic === 'Operating') return 3;
     if (x.traffic === 'Auto') return 4;
@@ -143,27 +157,27 @@
 
   function installXpdr(s, bus) {
     if (s.xpdr || !bus || typeof SimVar === 'undefined') return;
-    var x = { traffic: 'Standby', last: 0, heldAt: 0 };
+    var x = { lvar: 'L:MSFSBA_G6K_XPDR_MODE', traffic: 'Standby', last: 0, pending: null, pendingAt: 0, expectOn: null, expectAt: 0 };
     s.xpdr = x;
     // The bus replays the last sync; with none heard, the setting is at its default, Standby.
     bus.getSubscriber().on(TRAFFIC_SYNC).handle(function (v) {
       if (v && typeof v.value === 'string') x.traffic = v.value;
     });
-    x.last = xpdrCode(x);
-    x.heldAt = Date.now();
-    SimVar.SetSimVarValue(XPDR_LVAR, 'number', x.last);
+    writeMirror(x, xpdrCode(x));
   }
 
   function pollXpdr(s, bus) {
     var x = s.xpdr;
     if (!x || !bus) return;
-    if (Date.now() - x.heldAt < HOLD_MS) return;
-    var code = SimVar.GetSimVarValue(XPDR_LVAR, 'number');
+    var code = SimVar.GetSimVarValue(x.lvar, 'number');
+    if (!confirmed(x, code)) return;
     if (code !== x.last) {
-      // BA's choice: publish the traffic part, and hold while BA's transponder write lands.
-      x.heldAt = Date.now();
       if (typeof code !== 'number' || code % 1 !== 0 || code < 0 || code >= TRAFFIC_FOR_CODE.length) return;
+      // BA's choice: publish the traffic part, then hold the cockpit side until BA's transponder
+      // state write lands (or CONFIRM_MS passes).
       x.last = code;
+      x.expectOn = code !== 0;
+      x.expectAt = Date.now();
       var traffic = TRAFFIC_FOR_CODE[code];
       if (traffic === x.traffic) return;
       var pub = bus.getPublisher();
@@ -173,13 +187,13 @@
       pub.pub(TRAFFIC_SYNC, { value: traffic, syncTime: Date.now() }, true, true);
       return;
     }
-    // A cockpit change: mirror it, and hold while the L:var write lands.
-    var now = xpdrCode(x);
-    if (now !== x.last) {
-      x.last = now;
-      x.heldAt = Date.now();
-      SimVar.SetSimVarValue(XPDR_LVAR, 'number', now);
+    if (x.expectOn !== null) {
+      if (transponderOn() !== x.expectOn && Date.now() - x.expectAt < CONFIRM_MS) return;
+      x.expectOn = null;
     }
+    // A cockpit change: mirror it.
+    var now = xpdrCode(x);
+    if (now !== x.last) writeMirror(x, now);
   }
 
   var radarBus = findBus();

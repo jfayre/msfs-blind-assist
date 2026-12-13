@@ -1218,8 +1218,8 @@ public partial class MainForm
             DisposeHS787Forms();
 
         // The Global 6000's CAS reader runs while the Global is the aircraft; leaving it closes the socket.
-        if (newAircraft is IniBuildsGlobal6000Definition)
-            StartGlobal6000Cas();
+        if (newAircraft is IniBuildsGlobal6000Definition global6000)
+            StartGlobal6000Cas(global6000);
         else
             DisposeGlobal6000Cas();
 

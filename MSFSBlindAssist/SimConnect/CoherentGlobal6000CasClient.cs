@@ -46,6 +46,29 @@ namespace MSFSBlindAssist.SimConnect
         /// reloaded view or flight), before that subscription's first list: the next list is a baseline.</summary>
         public event Action? Reconnected;
 
+        /// <summary>Raised on a background thread just before the agent script is sent to a view. A fresh
+        /// install seeds the radar and transponder mirror L:vars (G6K-8), which BA takes silently.</summary>
+        public event Action? Installing;
+
+        /// <summary>How long after the last good poll the agent counts as answering.</summary>
+        internal const int AliveMs = 3000;
+
+        /// <summary>The clock <see cref="IsAlive"/> reads (tests set it).</summary>
+        internal Func<long> Ticks { get; set; } = () => Environment.TickCount64;
+
+        private long _lastGoodPoll = long.MinValue;
+
+        /// <summary>True while the agent answered within <see cref="AliveMs"/>: the radar and transponder
+        /// mirrors reach the aircraft only then (G6K-8). Safe from any thread.</summary>
+        public bool IsAlive
+        {
+            get
+            {
+                long last = Interlocked.Read(ref _lastGoodPoll);
+                return last != long.MinValue && Ticks() - last < AliveMs;
+            }
+        }
+
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(4) };
         private readonly SemaphoreSlim _sendLock = new(1, 1);
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _pending = new();
@@ -102,6 +125,7 @@ namespace MSFSBlindAssist.SimConnect
             CasPoll? p;
             try { p = JsonSerializer.Deserialize<CasPoll>(raw); } catch { return; }
             if (p == null || !p.ok) { _agentInstalled = false; return; }
+            Interlocked.Exchange(ref _lastGoodPoll, Ticks());
 
             // G6K-7: start over only for a new subscription (a new view, a reloaded view or flight).
             // A reinstall that found the agent's state in place is BA's connection blinking: the list
@@ -120,6 +144,12 @@ namespace MSFSBlindAssist.SimConnect
         }
 
         internal void SocketReinstalled() => Installed();
+
+        private void RaiseInstalling()
+        {
+            try { Installing?.Invoke(); }
+            catch (Exception ex) { Log.Debug("SimConnect", $"Global 6000 CAS Installing: {ex.Message}"); }
+        }
 
         // A (re)install alone decides nothing: whether the subscription is new is read from the
         // agent's instance id on the next poll (ProcessPoll).
@@ -143,6 +173,7 @@ namespace MSFSBlindAssist.SimConnect
             // A380C-2: a still-open socket whose agent went missing (the view reloaded) is reinstalled, not reconnected.
             if (_ws != null && _ws.State == WebSocketState.Open)
             {
+                RaiseInstalling();
                 string reinstall = await EvalAsync(_agentJs, ct);
                 _agentInstalled = reinstall.IndexOf(InstallMarker, StringComparison.Ordinal) >= 0;
                 if (_agentInstalled) { Installed(); return true; }
@@ -165,6 +196,7 @@ namespace MSFSBlindAssist.SimConnect
                 }
                 _ws = ws;
                 _ = Task.Run(() => ReceiveLoop(ws, ct));
+                RaiseInstalling();
                 string install = await EvalAsync(_agentJs, ct);
                 _agentInstalled = install.IndexOf(InstallMarker, StringComparison.Ordinal) >= 0;
                 if (_agentInstalled) { Installed(); return true; }

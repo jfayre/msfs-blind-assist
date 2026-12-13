@@ -43,7 +43,7 @@ public sealed class Global6000RadarTests : IDisposable
     [Fact]
     public void TypedTilt_WritesTheMirror()
     {
-        var def = new IniBuildsGlobal6000Definition();
+        var def = new IniBuildsGlobal6000Definition { MirrorReachable = () => true };
         var plan = def.PlanTypedWrite("G6K_RADAR_TILT_PILOT_SET", "-2.5");
         Assert.Null(plan!.Value.Speak);
         Assert.Null(plan.Value.Event);

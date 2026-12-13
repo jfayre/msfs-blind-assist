@@ -225,6 +225,36 @@ public sealed class Global6000DefinitionTests : IDisposable
     }
 
     [Fact]
+    public void TypedValueAlreadyShown_IsComparedAsSpoken()
+    {
+        // SimConnect hands COM frequencies back with float noise: 121.5 arrives as 121.49999237.
+        var plan = SeededWith("G6K_VHF1_STBY_SET", 121.49999237).PlanTypedWrite("G6K_VHF1_STBY_SET", "121.5");
+        Assert.Equal("VHF 1 Standby: 121.500", plan!.Value.Speak);
+        Assert.Null(plan.Value.Event);
+    }
+
+    [Fact]
+    public void MirrorWrites_AreRefused_WhileTheAgentIsDown()
+    {
+        var def = new IniBuildsGlobal6000Definition { MirrorReachable = () => false };
+        const string down = "Not available: BA has no connection to the aircraft's displays.";
+        Assert.Equal(down, def.MirrorRefusal("MSFSBA_G6K_RADAR_POWER_PILOT", 1));
+        Assert.Equal(down, def.PlanTypedWrite("G6K_RADAR_TILT_PILOT_SET", "2")!.Value.Speak);
+        Assert.Equal(down, def.MirrorRefusal("G6K_XPDR_MODE", 3));
+        // Standby and On need only the transponder state, which BA writes itself.
+        Assert.Null(def.MirrorRefusal("G6K_XPDR_MODE", 1));
+        Assert.Null(def.MirrorRefusal("G6K_XPDR_MODE", 0));
+        Assert.Null(def.MirrorRefusal("SWITCH_EXT_AC", 1));
+        // A frequency never needs the agent.
+        Assert.Null(def.PlanTypedWrite("G6K_VHF1_STBY_SET", "121.5")!.Value.Speak);
+
+        var up = new IniBuildsGlobal6000Definition { MirrorReachable = () => true };
+        Assert.Null(up.MirrorRefusal("MSFSBA_G6K_RADAR_POWER_PILOT", 1));
+        // No client at all (BA started without one) is down too.
+        Assert.Equal(down, new IniBuildsGlobal6000Definition().MirrorRefusal("MSFSBA_G6K_RADAR_GAIN_PILOT", 1));
+    }
+
+    [Fact]
     public void TransponderMode_IsThePanelsWord()
     {
         var v = new IniBuildsGlobal6000Definition().GetVariables()["G6K_XPDR_MODE"];

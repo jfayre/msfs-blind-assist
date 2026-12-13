@@ -339,6 +339,114 @@ public sealed class Global6000AnnouncementTests
         finally { CultureInfo.CurrentCulture = previous; }
     }
 
+    // ---- Final review fixes, 2026-12-13 ----
+
+    [Fact]
+    public void Swap_SpeaksOnlyTheNewActive_AndCountsNothing()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings();
+        Seed(def, 124.85, "G6K_VHF1_ACTIVE");
+        Seed(def, 121.5, "G6K_VHF1_STBY_SET");
+        def.OnPanelButtonFiring("G6K_VHF1_SWAP");
+        setNow(T0.AddMilliseconds(300));
+        MuteWrap.Deliver(def, speech, settings, "G6K_VHF1_STBY_SET", 124.85);
+        MuteWrap.Deliver(def, speech, settings, "G6K_VHF1_ACTIVE", 121.5);
+        Assert.Equal(new[] { "VHF 1 Active: 121.500" }, speech.All);
+
+        // Nothing counted: five outside switches later speak each, with no summary.
+        var five = Switches(def, 5);
+        Seed(def, -1, five.ToArray());
+        foreach (var k in five) MuteWrap.Deliver(def, speech, settings, k, 1);
+        Assert.Equal(6, speech.All.Count);
+    }
+
+    [Fact]
+    public void NavSwap_SaysTheRadioWentToManual_Once()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings();
+        Seed(def, 0, "INI_NAV1_TUNING_MAN");
+        Seed(def, 116.3, "G6K_NAV1_ACTIVE");
+        Seed(def, 113.9, "G6K_NAV1_STBY_SET");
+        def.OnPanelButtonFiring("G6K_NAV1_SWAP");
+        setNow(T0.AddMilliseconds(300));
+        MuteWrap.Deliver(def, speech, settings, "G6K_NAV1_STBY_SET", 116.3);
+        MuteWrap.Deliver(def, speech, settings, "G6K_NAV1_ACTIVE", 113.9);
+        MuteWrap.Deliver(def, speech, settings, "INI_NAV1_TUNING_MAN", 1);
+        Assert.Equal(new[] { "NAV 1 Active: 113.90", "NAV 1 Tuning: Manual" }, speech.All);
+
+        // Already on Manual: the tuning row says nothing when its read-back window ends.
+        setNow(T0.AddSeconds(10));
+        Assert.Empty(def.TakeExpiredReadbacks());
+    }
+
+    [Fact]
+    public void ReadbackThatNeverComes_SaysTheAircraftsValue()
+    {
+        var (def, setNow) = Clocked();
+        Seed(def, 113.9, "G6K_NAV1_STBY_SET");
+        def.ExpectReadback("G6K_NAV1_STBY_SET");
+        setNow(T0.AddMilliseconds(IniBuildsGlobal6000Definition.ReadbackWindowMs - 100));
+        Assert.Empty(def.TakeExpiredReadbacks());
+        setNow(T0.AddMilliseconds(IniBuildsGlobal6000Definition.ReadbackWindowMs + 100));
+        Assert.Equal(new[] { "NAV 1 Standby: 113.90" }, def.TakeExpiredReadbacks());
+        Assert.Empty(def.TakeExpiredReadbacks());
+    }
+
+    [Fact]
+    public void ReadbackWithNoValueKnown_SaysNoAnswer()
+    {
+        var (def, setNow) = Clocked();
+        def.ExpectReadback("G6K_ADF2_SET");
+        setNow(T0.AddSeconds(4));
+        Assert.Equal(new[] { "ADF 2: no answer from the aircraft" }, def.TakeExpiredReadbacks());
+    }
+
+    [Fact]
+    public void ReadbackTaken_LeavesNothingToExpire()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 124.85, "G6K_VHF1_STBY_SET");
+        def.ExpectReadback("G6K_VHF1_STBY_SET");
+        def.ProcessSimVarUpdate("G6K_VHF1_STBY_SET", 121.5, speech);
+        setNow(T0.AddSeconds(10));
+        Assert.Empty(def.TakeExpiredReadbacks());
+    }
+
+    [Fact]
+    public void MirrorSeed_AfterTheAgentInstalls_IsSilent_ThenChangesSpeak()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings();
+        Seed(def, 0, "MSFSBA_G6K_RADAR_AUTOTILT_PILOT", "MSFSBA_G6K_RADAR_POWER_COPILOT", "G6K_XPDR_MODE");
+        def.BeginMirrorSettle();
+        setNow(T0.AddSeconds(2));
+        MuteWrap.Deliver(def, speech, settings, "MSFSBA_G6K_RADAR_AUTOTILT_PILOT", 1);
+        MuteWrap.Deliver(def, speech, settings, "MSFSBA_G6K_RADAR_POWER_COPILOT", 1);
+        MuteWrap.Deliver(def, speech, settings, "G6K_XPDR_MODE", 4);
+        Assert.Empty(speech.All);
+
+        setNow(T0.AddMilliseconds(IniBuildsGlobal6000Definition.MirrorSettleMs + 100));
+        MuteWrap.Deliver(def, speech, settings, "MSFSBA_G6K_RADAR_POWER_COPILOT", 0);
+        Assert.Equal(new[] { "First Officer Radar Power: Standby" }, speech.All);
+    }
+
+    [Fact]
+    public void MirrorSettle_LeavesOtherSwitchesSpeaking()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 0, "LIGHT_NAV");
+        def.BeginMirrorSettle();
+        def.ProcessSimVarUpdate("LIGHT_NAV", 1, speech);
+        Assert.Single(speech.All);
+    }
+
     [Fact]
     public void MuteList_IsTheGlobals()
     {

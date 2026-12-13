@@ -64,6 +64,7 @@ function setup(opts) {
 test('the radar mirror seeds without publishing, from the panel defaults', () => {
   const s = setup({ lvars: { MSFSBA_G6K_RADAR_POWER_PILOT: 1, MSFSBA_G6K_RADAR_GAIN_COPILOT: 2 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.poll();
   assert.deepStrictEqual(s.pubs, []);
@@ -99,6 +100,7 @@ test('a bus delivery writes the mirror', () => {
 test('an L:var change publishes the decoded value', () => {
   const s = setup();
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_RADAR_GAIN_COPILOT = -2;
   s.lvars.MSFSBA_G6K_RADAR_POWER_PILOT = 1;
@@ -120,6 +122,7 @@ test('an L:var change publishes the decoded value', () => {
 test('auto tilt publishes a boolean', () => {
   const s = setup();
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_RADAR_AUTOTILT_PILOT = 0;
   s.poll();
@@ -129,6 +132,7 @@ test('auto tilt publishes a boolean', () => {
 test('a lagging L:var write never bounces back over the cockpit change', () => {
   const s = setup();
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.hold();
   s.deliver('wx_radar_power_mode_pilot', 'ON');
@@ -140,6 +144,38 @@ test('a lagging L:var write never bounces back over the cockpit change', () => {
   s.poll();
   assert.deepStrictEqual(s.pubs, []);
   assert.strictEqual(s.lvars.MSFSBA_G6K_RADAR_POWER_PILOT, 1);
+});
+
+// The hold is a confirmation, not a time (final review, 2026-12-13): during an aircraft load the
+// sim can take seconds to land a write, and the stale L:var must never be published meanwhile.
+test('a seed write that lands late is never published as a change', () => {
+  const s = setup({ lvars: { MSFSBA_G6K_RADAR_POWER_PILOT: 1 } });
+  s.hold();
+  s.install();
+  s.advance(2500);
+  s.poll();
+  assert.deepStrictEqual(s.pubs, []);
+  s.land();
+  s.advance(500);
+  s.poll();
+  assert.deepStrictEqual(s.pubs, []);
+  assert.strictEqual(s.lvars.MSFSBA_G6K_RADAR_POWER_PILOT, 0);
+});
+
+test('a write unconfirmed after 5 s is sent again, never published, and BA can change the setting after', () => {
+  const s = setup();
+  s.hold();
+  s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
+  s.advance(5000);
+  s.poll();
+  assert.deepStrictEqual(s.pubs, []);
+  s.land();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_RADAR_AUTOTILT_PILOT, 1);
+  s.poll();
+  s.lvars.MSFSBA_G6K_RADAR_GAIN_PILOT = 2;
+  s.poll();
+  assert.deepStrictEqual(s.pubs, [['wx_radar_gain_pilot', 2, true, true]]);
 });
 
 test('a value the panel does not offer is never mirrored or published', () => {
@@ -201,6 +237,7 @@ test('with no traffic setting heard, an on transponder is ON', () => {
 test('a cockpit change is mirrored after the hold, and never published', () => {
   const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.deliver(SYNC, { value: 'TAOnly', syncTime: 9 });
   s.poll();
@@ -215,6 +252,7 @@ test('a cockpit change is mirrored after the hold, and never published', () => {
 test('BA choosing TA/RA publishes the traffic setting with the time', () => {
   const s = setup({ cached: { [SYNC]: { value: 'Standby', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_XPDR_MODE = 3;
   s.poll();
@@ -233,6 +271,7 @@ test('BA choosing TA/RA publishes the traffic setting with the time', () => {
 test("BA's choice is not undone while its transponder write is still landing", () => {
   const s = setup({ cached: { [SYNC]: { value: 'Standby', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 1 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_XPDR_MODE = 4;
   s.poll();
@@ -247,9 +286,44 @@ test("BA's choice is not undone while its transponder write is still landing", (
   assert.deepStrictEqual(syncs(s), [[SYNC, 'Auto']]);
 });
 
+test("BA's choice holds until its transponder write lands, however long that takes", () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Standby', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 1 } });
+  s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
+  s.advance(5000);
+  s.lvars.MSFSBA_G6K_XPDR_MODE = 3;
+  s.poll();
+  s.advance(3000);
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 3);
+  s.lvars['TRANSPONDER STATE:1'] = 4;
+  s.advance(500);
+  s.poll();
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 3);
+});
+
+test('a mirrored cockpit change that lands late is not taken for BA choosing', () => {
+  const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
+  s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
+  s.advance(5000);
+  s.hold();
+  s.deliver(SYNC, { value: 'TAOnly', syncTime: 9 });
+  s.poll();
+  s.advance(2500);
+  s.poll();
+  assert.deepStrictEqual(syncs(s), []);
+  s.land();
+  s.advance(500);
+  s.poll();
+  assert.deepStrictEqual(syncs(s), []);
+  assert.strictEqual(s.lvars.MSFSBA_G6K_XPDR_MODE, 2);
+});
+
 test('leaving AUTO resets the traffic altitude band, as the tuning panel does', () => {
   const s = setup({ cached: { [SYNC]: { value: 'Auto', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_XPDR_MODE = 2;
   s.poll();
@@ -259,6 +333,7 @@ test('leaving AUTO resets the traffic altitude band, as the tuning panel does', 
 test('Standby and On from BA set the traffic setting to Standby, and a bad code is ignored', () => {
   const s = setup({ cached: { [SYNC]: { value: 'Operating', syncTime: 5 } }, lvars: { 'TRANSPONDER STATE:1': 4 } });
   s.install();
+  s.poll(); // the client polls every 500 ms: this confirms the seed writes before BA changes anything
   s.advance(5000);
   s.lvars.MSFSBA_G6K_XPDR_MODE = 1;
   s.poll();
