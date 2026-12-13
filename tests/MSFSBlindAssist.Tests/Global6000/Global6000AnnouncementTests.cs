@@ -217,6 +217,129 @@ public sealed class Global6000AnnouncementTests
     }
 
     [Fact]
+    public void ExpectedReadback_SpeaksOnce_AndIsNotCounted()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings();
+        Seed(def, 124.85, "G6K_VHF1_STBY_SET");
+        def.ExpectReadback("G6K_VHF1_STBY_SET");
+        setNow(T0.AddMilliseconds(400));
+        MuteWrap.Deliver(def, speech, settings, "G6K_VHF1_STBY_SET", 121.5);
+        Assert.Equal(new[] { "VHF 1 Standby: 121.500" }, speech.All);
+
+        // Six outside switch changes: five names, and the summary counts six, not seven.
+        var six = Switches(def, 6);
+        Seed(def, -1, six.ToArray());
+        foreach (var k in six) MuteWrap.Deliver(def, speech, settings, k, 1);
+        Assert.Equal(6, speech.All.Count);
+        setNow(T0.AddSeconds(5));
+        def.TickBurstSummary(speech);
+        Assert.Equal("6 cockpit switches changed", speech.All[^1]);
+
+        // Taken once: the next change is an outside one again.
+        speech.All.Clear();
+        def.ProcessSimVarUpdate("G6K_VHF1_STBY_SET", 118.0, speech);
+        Assert.Equal(new[] { "VHF 1 Standby: 118.000" }, speech.All);
+    }
+
+    [Fact]
+    public void ExpectedReadback_SpeaksEvenWhenTheRowIsMuted()
+    {
+        // The pilot's own write reads back once; Ctrl+M mutes background changes, not this.
+        var (def, _) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 650, "G6K_MINS_BARO_SET");
+        def.ExpectReadback("G6K_MINS_BARO_SET");
+        MuteWrap.Deliver(def, speech, Settings("G6K_MINS_BARO_SET"), "G6K_MINS_BARO_SET", 700);
+        Assert.Equal(new[] { "Baro Minimums: 700" }, speech.All);
+    }
+
+    [Fact]
+    public void ExpectedReadback_Expires()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings("G6K_VHF2_STBY_SET");
+        Seed(def, 124.85, "G6K_VHF2_STBY_SET");
+        def.ExpectReadback("G6K_VHF2_STBY_SET");
+        setNow(T0.AddMilliseconds(IniBuildsGlobal6000Definition.ReadbackWindowMs + 1));
+        // Expired: an outside change, so the row's mute holds.
+        MuteWrap.Deliver(def, speech, settings, "G6K_VHF2_STBY_SET", 121.5);
+        Assert.Empty(speech.All);
+    }
+
+    [Fact]
+    public void NavOnAuto_RetuneIsSilent_AndNotCounted()
+    {
+        var (def, setNow) = Clocked();
+        var speech = new GatedSpeechCapture();
+        var settings = Settings();
+        Seed(def, 0, "INI_NAV1_TUNING_MAN");
+        Seed(def, 110.5, "G6K_NAV1_ACTIVE", "G6K_NAV1_STBY_SET");
+        var five = Switches(def, 5);
+        Seed(def, -1, five.ToArray());
+        MuteWrap.Deliver(def, speech, settings, "G6K_NAV1_ACTIVE", 113.9);
+        MuteWrap.Deliver(def, speech, settings, "G6K_NAV1_STBY_SET", 112.0);
+        Assert.Empty(speech.All);
+        // Not counted: five switches still all speak, and no summary follows.
+        foreach (var k in five) MuteWrap.Deliver(def, speech, settings, k, 1);
+        Assert.Equal(5, speech.All.Count);
+        setNow(T0.AddSeconds(5));
+        def.TickBurstSummary(speech);
+        Assert.Equal(5, speech.All.Count);
+    }
+
+    [Fact]
+    public void NavOnManual_ChangeSpeaks()
+    {
+        var (def, _) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 1, "INI_NAV2_TUNING_MAN");
+        Seed(def, 110.5, "G6K_NAV2_ACTIVE");
+        MuteWrap.Deliver(def, speech, Settings(), "G6K_NAV2_ACTIVE", 113.9);
+        Assert.Equal(new[] { "NAV 2 Active: 113.90" }, speech.All);
+    }
+
+    [Fact]
+    public void NavTuningUnknown_IsSilent()
+    {
+        var (def, _) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 110.5, "G6K_NAV1_ACTIVE");
+        MuteWrap.Deliver(def, speech, Settings(), "G6K_NAV1_ACTIVE", 113.9);
+        Assert.Empty(speech.All);
+    }
+
+    [Fact]
+    public void Squawk_IsSpokenAsFourDigits()
+    {
+        var (def, _) = Clocked();
+        var speech = new GatedSpeechCapture();
+        Seed(def, 4608, "G6K_SQUAWK_SET");
+        MuteWrap.Deliver(def, speech, Settings(), "G6K_SQUAWK_SET", 8192);
+        Assert.Equal(new[] { "Squawk: 2000" }, speech.All);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void Frequency_IsSpokenInvariant(string culture)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            var (def, _) = Clocked();
+            var speech = new GatedSpeechCapture();
+            Seed(def, 124.85, "G6K_VHF1_ACTIVE");
+            def.ProcessSimVarUpdate("G6K_VHF1_ACTIVE", 127.85, speech);
+            Assert.Equal(new[] { "VHF 1 Active: 127.850" }, speech.All);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
     public void MuteList_IsTheGlobals()
     {
         var s = Settings("x");

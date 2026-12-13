@@ -74,6 +74,87 @@ public partial class IniBuildsGlobal6000Definition
         return d;
     }
 
+    /// <summary>A read-only frequency row: refreshed on every change, spoken by the definition
+    /// (<see cref="Global6000Tuning.FormatValue"/>).</summary>
+    private static SimVarDefinition Readout(string simvar, string display, string units, string format) => new()
+    {
+        Name = simvar,
+        DisplayName = display,
+        Type = SimVarType.SimVar,
+        Units = units,
+        Format = format,
+        UpdateFrequency = UpdateFrequency.Continuous,
+        IsAnnounced = true,
+        RenderAsReadOnlyStatus = true,
+        RefreshControlWhenDefHandled = _ => true
+    };
+
+    /// <summary>A typed tuning field (its key ends in _SET): it shows the aircraft's value when
+    /// focused and applies a typed one on Enter (<see cref="Global6000Tuning"/>).</summary>
+    private static SimVarDefinition Typed(string key, string name, string display, string units, string help) => new()
+    {
+        Name = name,
+        DisplayName = display,
+        Type = SimVarType.SimVar,
+        Units = units,
+        UpdateFrequency = UpdateFrequency.Continuous,
+        IsAnnounced = true,
+        CurrentValueSourceKey = key,
+        EntryHelpText = help
+    };
+
+    /// <summary>A stock event button (the radio swaps, ident); its read-back, where it has one, is the
+    /// value it changes.</summary>
+    private static SimVarDefinition Evt(string evt, string display) => new()
+    {
+        Name = evt,
+        DisplayName = display,
+        Type = SimVarType.Event,
+        UpdateFrequency = UpdateFrequency.Never,
+        RenderAsButton = true
+    };
+
+    /// <summary>The Radios, Transponder and Minimums controls: stock sim variables and events the
+    /// tuning panel follows (measured 2026-12-12, docs/global-6000.md), and the Global's own NAV
+    /// tuning-mode and minimums-mode L:vars.</summary>
+    private static void AddTuningVariables(Dictionary<string, SimVarDefinition> g)
+    {
+        const string mhz = "Type a frequency in megahertz and press Enter";
+        for (int n = 1; n <= 2; n++)
+        {
+            string i = n.ToString(CultureInfo.InvariantCulture);
+            g[$"G6K_VHF{i}_ACTIVE"] = Readout($"COM ACTIVE FREQUENCY:{i}", $"VHF {i} Active", "MHz", "F3");
+            g[$"G6K_VHF{i}_STBY_SET"] = Typed($"G6K_VHF{i}_STBY_SET", $"COM STANDBY FREQUENCY:{i}", $"VHF {i} Standby", "MHz", mhz);
+            g[$"G6K_VHF{i}_SWAP"] = Evt(n == 1 ? "COM_STBY_RADIO_SWAP" : "COM2_RADIO_SWAP", $"VHF {i} Swap");
+            g[$"G6K_NAV{i}_ACTIVE"] = Readout($"NAV ACTIVE FREQUENCY:{i}", $"NAV {i} Active", "MHz", "F2");
+            g[$"G6K_NAV{i}_STBY_SET"] = Typed($"G6K_NAV{i}_STBY_SET", $"NAV STANDBY FREQUENCY:{i}", $"NAV {i} Standby", "MHz", mhz);
+            g[$"G6K_NAV{i}_SWAP"] = Evt($"NAV{i}_RADIO_SWAP", $"NAV {i} Swap");
+            g[$"INI_NAV{i}_TUNING_MAN"] = Sw($"INI_NAV{i}_TUNING_MAN", $"NAV {i} Tuning", V("Auto", "Manual"));
+            g[$"G6K_ADF{i}_SET"] = Typed($"G6K_ADF{i}_SET", $"ADF ACTIVE FREQUENCY:{i}", $"ADF {i}", "kHz",
+                "Type a frequency in kilohertz and press Enter");
+        }
+
+        g["G6K_SQUAWK_SET"] = Typed("G6K_SQUAWK_SET", "TRANSPONDER CODE:1", "Squawk", "BCO16",
+            "Type four digits, each 0 to 7, and press Enter");
+        g["G6K_XPDR_MODE"] = new SimVarDefinition
+        {
+            Name = "TRANSPONDER STATE:1",
+            DisplayName = "Transponder Mode",
+            Type = SimVarType.SimVar,
+            Units = "number",
+            UpdateFrequency = UpdateFrequency.Continuous,
+            IsAnnounced = true,
+            ValueDescriptions = new Dictionary<double, string> { [1] = "Standby", [4] = "Auto" }
+        };
+        g["G6K_XPDR_IDENT"] = Evt("XPNDR_IDENT_ON", "Ident");
+
+        g["WT_MINIMUMS_MODE"] = Sw("WT_MINIMUMS_MODE", "Minimums Mode", V("Off", "Baro", "Radio"));
+        g["G6K_MINS_BARO_SET"] = Typed("G6K_MINS_BARO_SET", "DECISION ALTITUDE MSL", "Baro Minimums", "feet",
+            "Type an altitude in feet and press Enter");
+        g["G6K_MINS_RADIO_SET"] = Typed("G6K_MINS_RADIO_SET", "DECISION HEIGHT", "Radio Minimums", "feet",
+            "Type a height in feet and press Enter");
+    }
+
     private static Dictionary<double, string> FireBottle() => new()
     {
         [-1] = "Discharge bottle 1",
@@ -320,6 +401,7 @@ public partial class IniBuildsGlobal6000Definition
             ["KNOB_DATA_UPLOAD"] = Sw("KNOB_DATA_UPLOAD", "Data Upload",
                 new Dictionary<double, string> { [1] = "Position 1", [2] = "Position 2", [3] = "Position 3" }),
         };
+        AddTuningVariables(g);
 
         foreach (var kvp in g)
         {
@@ -346,7 +428,13 @@ public partial class IniBuildsGlobal6000Definition
             "Pressurization", "Windshield Heat", "Passenger Signs and Emergency Lights", "Standby Compass",
             "Reading Lights", "Oxygen", "Recorders",
         },
-        ["Glareshield"] = new() { "Captain's Tuning Panel", "Flight Control Panel", "First Officer's Tuning Panel" },
+        // The tuning panel's pages come after the captain's baro (G6K-5: Cockpit Preparation sets
+        // the ATC/TCAS, minimums and radar there).
+        ["Glareshield"] = new()
+        {
+            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Flight Control Panel",
+            "First Officer's Tuning Panel",
+        },
         ["Main Panel"] = new() { "Pilot Side Panels", "HUD", "Standby Instrument", "TAWS", "Landing Gear", "Yokes" },
         ["Pedestal"] = new()
         {
@@ -391,6 +479,16 @@ public partial class IniBuildsGlobal6000Definition
 
         // Glareshield, left to right
         ["Captain's Tuning Panel"] = new() { "ROTARY_CTP_BARO_BIG_1", "XMLVAR_Baro1_ForcedToSTD" },
+        ["Radios"] = new()
+        {
+            "G6K_VHF1_ACTIVE", "G6K_VHF1_STBY_SET", "G6K_VHF1_SWAP",
+            "G6K_VHF2_ACTIVE", "G6K_VHF2_STBY_SET", "G6K_VHF2_SWAP",
+            "G6K_NAV1_ACTIVE", "G6K_NAV1_STBY_SET", "G6K_NAV1_SWAP", "INI_NAV1_TUNING_MAN",
+            "G6K_NAV2_ACTIVE", "G6K_NAV2_STBY_SET", "G6K_NAV2_SWAP", "INI_NAV2_TUNING_MAN",
+            "G6K_ADF1_SET", "G6K_ADF2_SET",
+        },
+        ["Transponder"] = new() { "G6K_SQUAWK_SET", "G6K_XPDR_MODE", "G6K_XPDR_IDENT" },
+        ["Minimums"] = new() { "WT_MINIMUMS_MODE", "G6K_MINS_BARO_SET", "G6K_MINS_RADIO_SET" },
         ["Flight Control Panel"] = new() { "XMLVAR_SpeedIsManuallySet", "XMLVAR_AirSpeedIsInMach",
             "BUTTON_FCP_EDM_GUARD", "BUTTON_FCP_EDM", "XMLVAR_Autopilot_Altitude_Increment", "INI_ALT_KNOB_MODE" },
         ["First Officer's Tuning Panel"] = new() { "ROTARY_CTP_BARO_BIG_2", "XMLVAR_Baro2_ForcedToSTD" },

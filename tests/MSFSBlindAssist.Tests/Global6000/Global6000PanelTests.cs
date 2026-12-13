@@ -76,7 +76,11 @@ public sealed class Global6000PanelTests
     public void OtherSections_PanelOrder_FollowFirstFlowVisit()
     {
         var s = Def.GetPanelStructure();
-        Assert.Equal(new[] { "Captain's Tuning Panel", "Flight Control Panel", "First Officer's Tuning Panel" }, s["Glareshield"]);
+        Assert.Equal(new[]
+        {
+            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Flight Control Panel",
+            "First Officer's Tuning Panel",
+        }, s["Glareshield"]);
         Assert.Equal(new[] { "Pilot Side Panels", "HUD", "Standby Instrument", "TAWS", "Landing Gear", "Yokes" }, s["Main Panel"]);
         Assert.Equal(new[]
         {
@@ -150,8 +154,37 @@ public sealed class Global6000PanelTests
         foreach (var key in Panels().SelectMany(p => p.Keys))
         {
             var v = vars[key];
-            if (v.RenderAsButton) continue;
+            // Buttons, typed tuning fields and read-only frequencies are not combos.
+            if (v.RenderAsButton || v.RenderAsReadOnlyStatus || Global6000Tuning.FieldFor(key) != null) continue;
             Assert.True(v.ValueDescriptions.Count >= 2, $"{key} has {v.ValueDescriptions.Count} values");
+        }
+    }
+
+    [Fact]
+    public void TuningPanels_FollowTheTuningPanelsOrder()
+    {
+        var c = Def.GetPanelControls();
+        Assert.Equal(new[]
+        {
+            "G6K_VHF1_ACTIVE", "G6K_VHF1_STBY_SET", "G6K_VHF1_SWAP",
+            "G6K_VHF2_ACTIVE", "G6K_VHF2_STBY_SET", "G6K_VHF2_SWAP",
+            "G6K_NAV1_ACTIVE", "G6K_NAV1_STBY_SET", "G6K_NAV1_SWAP", "INI_NAV1_TUNING_MAN",
+            "G6K_NAV2_ACTIVE", "G6K_NAV2_STBY_SET", "G6K_NAV2_SWAP", "INI_NAV2_TUNING_MAN",
+            "G6K_ADF1_SET", "G6K_ADF2_SET",
+        }, c["Radios"]);
+        Assert.Equal(new[] { "G6K_SQUAWK_SET", "G6K_XPDR_MODE", "G6K_XPDR_IDENT" }, c["Transponder"]);
+        Assert.Equal(new[] { "WT_MINIMUMS_MODE", "G6K_MINS_BARO_SET", "G6K_MINS_RADIO_SET" }, c["Minimums"]);
+    }
+
+    [Fact]
+    public void TypedTuningFields_ShowTheirOwnValue_AndAreTyped()
+    {
+        var vars = Def.GetVariables();
+        foreach (var key in Panels().SelectMany(p => p.Keys).Where(k => Global6000Tuning.FieldFor(k) != null))
+        {
+            Assert.EndsWith("_SET", key);
+            Assert.Equal(key, vars[key].CurrentValueSourceKey);
+            Assert.False(vars[key].PreventTextInput);
         }
     }
 
