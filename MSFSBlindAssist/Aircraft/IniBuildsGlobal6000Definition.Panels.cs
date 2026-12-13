@@ -157,6 +157,38 @@ public partial class IniBuildsGlobal6000Definition
             "Type an altitude in feet and press Enter");
         g["G6K_MINS_RADIO_SET"] = Typed("G6K_MINS_RADIO_SET", "DECISION HEIGHT", "Radio Minimums", "feet",
             "Type a height in feet and press Enter");
+
+        AddRadarVariables(g);
+    }
+
+    /// <summary>The weather radar, through BA's own L:var mirror of its bus topics (G6K-8,
+    /// <see cref="Global6000Radar"/>): the captain's side and the first officer's.</summary>
+    private static void AddRadarVariables(Dictionary<string, SimVarDefinition> g)
+    {
+        var gain = new Dictionary<double, string>();
+        for (int v = -3; v <= 3; v++)
+            gain[v] = v == 0 ? "Normal" : v.ToString("+0;-0", CultureInfo.InvariantCulture);
+
+        foreach (var (side, who) in new[] { ("PILOT", "Captain"), ("COPILOT", "First Officer") })
+        {
+            string L(string setting) => Global6000Radar.Lvar(setting, side);
+            g[L("POWER")] = Sw(L("POWER"), $"{who} Radar Power", V("Standby", "On", "Test"));
+            g[L("MODE")] = Sw(L("MODE"), $"{who} Radar Mode", V("WX", "WX and TURB", "TURB", "MAP"));
+            g[L("GAIN")] = Sw(L("GAIN"), $"{who} Radar Gain", gain);
+            string tiltKey = $"G6K_RADAR_TILT_{side}_SET";
+            g[tiltKey] = new SimVarDefinition
+            {
+                Name = L("TILT"),
+                DisplayName = $"{who} Radar Tilt",
+                Type = SimVarType.LVar,
+                Units = "degrees",
+                UpdateFrequency = UpdateFrequency.Continuous,
+                IsAnnounced = true,
+                CurrentValueSourceKey = tiltKey,
+                EntryHelpText = "Type a tilt in degrees, minus for down, and press Enter"
+            };
+            g[L("AUTOTILT")] = Sw(L("AUTOTILT"), $"{who} Radar Auto Tilt", V("Off", "On"));
+        }
     }
 
     private static Dictionary<double, string> FireBottle() => new()
@@ -436,8 +468,8 @@ public partial class IniBuildsGlobal6000Definition
         // the ATC/TCAS, minimums and radar there).
         ["Glareshield"] = new()
         {
-            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Flight Control Panel",
-            "First Officer's Tuning Panel",
+            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Weather Radar",
+            "Flight Control Panel", "First Officer's Tuning Panel",
         },
         ["Main Panel"] = new() { "Pilot Side Panels", "HUD", "Standby Instrument", "TAWS", "Landing Gear", "Yokes" },
         ["Pedestal"] = new()
@@ -493,6 +525,13 @@ public partial class IniBuildsGlobal6000Definition
         },
         ["Transponder"] = new() { "G6K_SQUAWK_SET", "G6K_XPDR_MODE", "G6K_XPDR_IDENT" },
         ["Minimums"] = new() { "WT_MINIMUMS_MODE", "G6K_MINS_BARO_SET", "G6K_MINS_RADIO_SET" },
+        ["Weather Radar"] = new()
+        {
+            "MSFSBA_G6K_RADAR_POWER_PILOT", "MSFSBA_G6K_RADAR_MODE_PILOT", "MSFSBA_G6K_RADAR_GAIN_PILOT",
+            "G6K_RADAR_TILT_PILOT_SET", "MSFSBA_G6K_RADAR_AUTOTILT_PILOT",
+            "MSFSBA_G6K_RADAR_POWER_COPILOT", "MSFSBA_G6K_RADAR_MODE_COPILOT", "MSFSBA_G6K_RADAR_GAIN_COPILOT",
+            "G6K_RADAR_TILT_COPILOT_SET", "MSFSBA_G6K_RADAR_AUTOTILT_COPILOT",
+        },
         ["Flight Control Panel"] = new() { "XMLVAR_SpeedIsManuallySet", "XMLVAR_AirSpeedIsInMach",
             "BUTTON_FCP_EDM_GUARD", "BUTTON_FCP_EDM", "XMLVAR_Autopilot_Altitude_Increment", "INI_ALT_KNOB_MODE" },
         ["First Officer's Tuning Panel"] = new() { "ROTARY_CTP_BARO_BIG_2", "XMLVAR_Baro2_ForcedToSTD" },

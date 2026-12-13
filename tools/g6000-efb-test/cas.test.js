@@ -71,7 +71,7 @@ test('install twice keeps one subscription', () => {
   s.install();
   s.install();
   s.publish([]);
-  assert.strictEqual(s.handlers.length, 1);
+  assert.strictEqual(s.handlers.filter(h => h[0] === TOPIC).length, 1);
   assert.strictEqual(s.poll().seq, 1);
 });
 

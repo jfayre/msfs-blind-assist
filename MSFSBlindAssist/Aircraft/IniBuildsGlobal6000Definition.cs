@@ -159,7 +159,8 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
         if (!GetVariables().TryGetValue(varKey, out var def))
             return base.HandleUIVariableSet(varKey, value, varDef, simConnect, announcer);
 
-        // The transponder mode is a stock simvar, not an L:var pair (the .Tuning.cs partial).
+        // The transponder mode is a stock simvar and the radar BA's own L:var mirror (G6K-8), neither an
+        // L:var pair (the .Tuning.cs partial).
         if (TryHandleTuningSet(varKey, value, simConnect, announcer)) return true;
 
         // An InputEvent, when the definition names one the loaded aircraft has.

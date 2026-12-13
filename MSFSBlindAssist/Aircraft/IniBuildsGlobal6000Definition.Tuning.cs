@@ -33,8 +33,12 @@ public partial class IniBuildsGlobal6000Definition
         return new TypedWrite(null, Global6000Tuning.KEventWrite(varKey, value), TypedRpn(varKey, value));
     }
 
-    /// <summary>The RPN write of a typed field that is not a K: event (the radar tilt, Task 4), or null.</summary>
-    private static string? TypedRpn(string varKey, double value) => null;
+    /// <summary>The RPN write of a typed field that is not a K: event: the radar tilt, BA's own L:var
+    /// mirror (G6K-8), written alone. Null for the others.</summary>
+    private string? TypedRpn(string varKey, double value) =>
+        Global6000Tuning.FieldFor(varKey) == TuningField.RadarTilt && GetVariables().TryGetValue(varKey, out var def)
+            ? Global6000Radar.WriteRpn(def.Name, value)
+            : null;
 
     public override bool HandleUITypedText(string varKey, string text, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
@@ -81,7 +85,8 @@ public partial class IniBuildsGlobal6000Definition
     /// <summary>The tuning combos that are not L:var pairs. True when handled.</summary>
     private bool TryHandleTuningSet(string varKey, double value, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
-        if (varKey != "G6K_XPDR_MODE") return false;
+        bool radar = Global6000Radar.IsMirror(varKey);
+        if (varKey != "G6K_XPDR_MODE" && !radar) return false;
         if (!simConnect.CanExecuteCalculatorCode)
         {
             announcer.AnnounceImmediate("Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global.");
@@ -89,7 +94,16 @@ public partial class IniBuildsGlobal6000Definition
         }
         // The combo's new value is the screen reader's to say (CORE-7): its read-back stays silent.
         NoteOwnWrite(varKey);
-        simConnect.ExecuteCalculatorCodeUnique(TransponderModeRpn(value));
+        if (!radar)
+        {
+            simConnect.ExecuteCalculatorCodeUnique(TransponderModeRpn(value));
+            return true;
+        }
+
+        // BA's own mirror: the L:var alone, never the pair (G6K-8). The agent publishes it on its next poll.
+        simConnect.ExecuteCalculatorCodeUnique(Global6000Radar.WriteRpn(varKey, value));
+        foreach (var autoTilt in Global6000Radar.AutoTiltOnPowerOn(varKey, value))
+            simConnect.ExecuteCalculatorCodeUnique(Global6000Radar.WriteRpn(autoTilt, 1));
         return true;
     }
 

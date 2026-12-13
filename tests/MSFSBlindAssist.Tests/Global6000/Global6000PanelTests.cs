@@ -78,8 +78,8 @@ public sealed class Global6000PanelTests
         var s = Def.GetPanelStructure();
         Assert.Equal(new[]
         {
-            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Flight Control Panel",
-            "First Officer's Tuning Panel",
+            "Captain's Tuning Panel", "Radios", "Transponder", "Minimums", "Weather Radar",
+            "Flight Control Panel", "First Officer's Tuning Panel",
         }, s["Glareshield"]);
         Assert.Equal(new[] { "Pilot Side Panels", "HUD", "Standby Instrument", "TAWS", "Landing Gear", "Yokes" }, s["Main Panel"]);
         Assert.Equal(new[]
@@ -174,6 +174,24 @@ public sealed class Global6000PanelTests
         }, c["Radios"]);
         Assert.Equal(new[] { "G6K_SQUAWK_SET", "G6K_XPDR_MODE", "G6K_XPDR_IDENT" }, c["Transponder"]);
         Assert.Equal(new[] { "WT_MINIMUMS_MODE", "G6K_MINS_BARO_SET", "G6K_MINS_RADIO_SET" }, c["Minimums"]);
+    }
+
+    [Fact]
+    public void WeatherRadar_ListsCaptainThenFirstOfficer()
+    {
+        var vars = Def.GetVariables();
+        var names = Def.GetPanelControls()["Weather Radar"].Select(k => vars[k].DisplayName).ToArray();
+        Assert.Equal(new[]
+        {
+            "Captain Radar Power", "Captain Radar Mode", "Captain Radar Gain", "Captain Radar Tilt", "Captain Radar Auto Tilt",
+            "First Officer Radar Power", "First Officer Radar Mode", "First Officer Radar Gain", "First Officer Radar Tilt",
+            "First Officer Radar Auto Tilt",
+        }, names);
+        Assert.Equal("Normal", vars["MSFSBA_G6K_RADAR_GAIN_PILOT"].ValueDescriptions[0]);
+        Assert.Equal("+3", vars["MSFSBA_G6K_RADAR_GAIN_COPILOT"].ValueDescriptions[3]);
+        Assert.Equal("-3", vars["MSFSBA_G6K_RADAR_GAIN_COPILOT"].ValueDescriptions[-3]);
+        Assert.Equal("WX and TURB", vars["MSFSBA_G6K_RADAR_MODE_PILOT"].ValueDescriptions[1]);
+        Assert.Equal("MSFSBA_G6K_RADAR_TILT_PILOT", vars["G6K_RADAR_TILT_PILOT_SET"].Name);
     }
 
     [Fact]

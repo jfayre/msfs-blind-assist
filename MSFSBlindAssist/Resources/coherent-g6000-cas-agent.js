@@ -40,10 +40,98 @@
     }
   }
 
+  // The weather radar mirror (G6K-8). The radar has no sim variable: its settings live only on the bus
+  // (wx_radar_*), so BA's own L:vars MSFSBA_G6K_RADAR_<SETTING>_<SIDE> follow each topic, and a change BA
+  // writes to one is published on the next poll. Seeding never publishes, so loading BA never moves the
+  // radar. A difference within HOLD_MS of a bus delivery is the L:var write still landing, not BA's change.
+  var HOLD_MS = 1000;
+  var POWER = ['STBY', 'ON', 'TEST'];
+  var MODE = ['WX', 'WX_TURB', 'TURB', 'MAP'];
+  var SETTINGS = [
+    // [L:var setting, topic part, panel default code or null, kind]
+    ['POWER', 'power_mode', 0, 'list', POWER],
+    ['MODE', 'submode', 0, 'list', MODE],
+    ['GAIN', 'gain', 0, 'number'],
+    ['TILT', 'tilt', null, 'number'],
+    ['AUTOTILT', 'tilt_auto', 1, 'bool']
+  ];
+
+  function encode(setting, value) {
+    if (setting[3] === 'list') { var i = setting[4].indexOf(value); return i < 0 ? null : i; }
+    if (setting[3] === 'bool') return typeof value === 'boolean' ? (value ? 1 : 0) : null;
+    return (typeof value === 'number' && isFinite(value)) ? value : null;
+  }
+
+  function decode(setting, code) {
+    if (typeof code !== 'number' || !isFinite(code)) return null;
+    if (setting[3] === 'list') return (code % 1 === 0 && code >= 0 && code < setting[4].length) ? setting[4][code] : null;
+    if (setting[3] === 'bool') return code !== 0;
+    return code;
+  }
+
+  function installRadar(s, bus) {
+    if (s.radar || !bus || typeof SimVar === 'undefined') return;
+    var radar = { rows: [] };
+    s.radar = radar;
+    var sides = ['PILOT', 'COPILOT'];
+    for (var si = 0; si < SETTINGS.length; si++) {
+      for (var di = 0; di < sides.length; di++) {
+        var setting = SETTINGS[si];
+        var row = {
+          setting: setting,
+          lvar: 'L:MSFSBA_G6K_RADAR_' + setting[0] + '_' + sides[di],
+          topic: 'wx_radar_' + setting[1] + '_' + sides[di].toLowerCase(),
+          last: null,
+          heardAt: -Infinity
+        };
+        radar.rows.push(row);
+        // The panel's own value before anything was published; the tilt has none, so it keeps the L:var.
+        if (setting[2] !== null) {
+          row.last = setting[2];
+          SimVar.SetSimVarValue(row.lvar, 'number', setting[2]);
+        } else {
+          row.last = SimVar.GetSimVarValue(row.lvar, 'number');
+        }
+        row.heardAt = Date.now();
+        // The bus replays a cached topic on subscribe, which overrides the default above.
+        bus.getSubscriber().on(row.topic).handle(heard(row));
+      }
+    }
+  }
+
+  function heard(row) {
+    return function (value) {
+      var code = encode(row.setting, value);
+      if (code === null) return;
+      row.last = code;
+      row.heardAt = Date.now();
+      SimVar.SetSimVarValue(row.lvar, 'number', code);
+    };
+  }
+
+  function pollRadar(s, bus) {
+    if (!s.radar || !bus) return;
+    for (var i = 0; i < s.radar.rows.length; i++) {
+      var row = s.radar.rows[i];
+      var code = SimVar.GetSimVarValue(row.lvar, 'number');
+      if (code === row.last || Date.now() - row.heardAt < HOLD_MS) continue;
+      var value = decode(row.setting, code);
+      if (value === null) continue;
+      row.last = code;
+      bus.getPublisher().pub(row.topic, value, true, true);
+    }
+  }
+
+  var radarBus = findBus();
+  if (state) {
+    try { installRadar(state, radarBus); } catch (e) { /* the CAS list keeps working without the radar */ }
+  }
+
   window.__MSFSBA_G6000_CAS = {
     poll: function () {
       var s = window.__MSFSBA_G6000_CAS_STATE;
       if (!s) return { ok: false, error: 'no bus' };
+      try { pollRadar(s, radarBus); } catch (e) { /* as above */ }
       return { ok: true, inst: s.inst, seq: s.seq, active: s.active };
     }
   };
