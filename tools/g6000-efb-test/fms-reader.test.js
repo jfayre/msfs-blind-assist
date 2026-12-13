@@ -280,6 +280,73 @@ test('refusedEntrySpeaksTheMessage: the FMS\'s refusal leads the next read, the 
   assert.notStrictEqual(s.scrape().elements[0].kind, 'alert');
 });
 
+// The final review's I1: the window speaks an alert once per key, so a second refusal with the same words
+// (two bad waypoints in a row, no clear in between) must come with a new key, or it is never heard.
+// A full read every time (a repeat read of an unchanged page answers `unchanged`).
+const fullRead = s => { s.R._lastSig = null; return s.scrape().elements; };
+
+test('a second identical refusal after another entry is a new alert', () => {
+  const s = load('init');
+  const refuse = () => s.deliver('mkp_scratchpad_display_pilot', { text: 'CYUX', armed: false, message: 'NOT IN DATA BASE', line: '' });
+  let airport = fullRead(s).find(e => e.text === 'AIRPORT');
+  s.R.setValue(airport.idx, 'cyux');
+  refuse();
+  const first = fullRead(s)[0];
+  assert.strictEqual(first.text, 'NOT IN DATA BASE');
+  assert.strictEqual(fullRead(s)[0].key, first.key, 'the same message, re-read, keeps its key');
+  airport = fullRead(s).find(e => e.text === 'AIRPORT');
+  s.R.setValue(airport.idx, 'cyuz');
+  refuse();
+  const second = fullRead(s)[0];
+  assert.strictEqual(second.text, 'NOT IN DATA BASE');
+  assert.notStrictEqual(second.key, first.key);
+});
+
+test('a message still showing from before an entry the FMS accepts is not a new alert', () => {
+  const s = load('init');
+  s.deliver('mkp_scratchpad_display_pilot', { text: '', armed: false, message: 'NOT IN DATA BASE', line: '' });
+  const first = fullRead(s)[0];
+  const airport = fullRead(s).find(e => e.text === 'AIRPORT');
+  s.R.setValue(airport.idx, 'cyul');
+  assert.strictEqual(fullRead(s)[0].key, first.key);
+});
+
+// The final review's I2: a row the display reuses for other content (a page turn of the route lines)
+// keeps its node and its stamp; a press on it must still be refused, never land on the other leg.
+const pageNumber = s => s.d.querySelector('.submenu-fms-host .paginator-field .mkp-input-value') ||
+  s.d.querySelector('.paginator-field .mkp-input-value');
+const fieldEl = (s, idx) => s.d.querySelector('[data-g6k-fms-idx="' + idx + '"]');
+
+test('a field after a page turn that reused its node is stale', () => {
+  const s = load('init');
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  pageNumber(s).textContent = '2';
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'stale');
+  assert.strictEqual(s.clicks.length, 0);
+});
+
+test('a field whose value changed between the last two reads is stale, and fine after the next', () => {
+  const s = load('init');
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  const v = fieldEl(s, airport.idx).querySelector('.mkp-input-value');
+  v.textContent = 'KJFK';
+  s.scrape();   // the relay is one read behind: the window still shows the read before this one
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'stale');
+  s.scrape();
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'sent');
+});
+
+test('a live figure changing beside a field never refuses its press', () => {
+  const s = load('init');
+  const airport = s.scrape().elements.find(e => e.text === 'AIRPORT');
+  const el = fieldEl(s, airport.idx);
+  const row = el.closest('tr') || el.parentNode;
+  row.appendChild(s.d.createTextNode(' 5674 KG'));
+  s.scrape();
+  row.appendChild(s.d.createTextNode(' 5673 KG'));
+  assert.strictEqual(s.R.setValue(airport.idx, 'cyul'), 'sent');
+});
+
 test('the other side\'s message is not this display\'s', () => {
   const s = load('init');
   s.deliver('mkp_scratchpad_display_copilot', { text: '', armed: false, message: 'INVALID ENTRY', line: '' });

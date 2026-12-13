@@ -43,29 +43,39 @@ namespace MSFSBlindAssist.Patching
 
         /// <summary>
         /// Copies the package from <paramref name="sourceDir"/> into the Community folder, replacing any
-        /// older copy whole, and writes its layout.json. The new copy is built beside the old one first,
-        /// so a failure leaves the old package as it was.
+        /// older copy whole, and writes its layout.json. The new copy is built and the old one set aside
+        /// BESIDE the Community folder (same drive, so each step is a rename; never inside it, where MSFS
+        /// would load a leftover as a second package). The old copy is renamed away, never deleted in
+        /// place: a file held open fails the rename cleanly and leaves the old package whole.
         /// </summary>
         public static bool Install(string communityPath, string sourceDir)
         {
             if (!Directory.Exists(sourceDir)) return false;
             string target = Path.Combine(communityPath, FolderName);
-            string staging = target + ".new";
+            string aside = Path.GetDirectoryName(Path.GetFullPath(communityPath).TrimEnd('\\', '/')) ?? communityPath;
+            string staging = Path.Combine(aside, FolderName + ".msfsba-new");
+            string backup = Path.Combine(aside, FolderName + ".msfsba-old");
+            bool movedOld = false;
             try
             {
                 if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
                 CopyTree(sourceDir, staging);
                 File.WriteAllText(Path.Combine(staging, "layout.json"), BuildLayout(staging), new UTF8Encoding(false));
-                if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+                if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
                 Directory.Move(staging, target);
-                return true;
             }
             catch (Exception ex)
             {
                 Log.Warn("Patching", $"Could not install the Global 6000 display package: {ex.Message}");
+                try { if (movedOld && !Directory.Exists(target)) Directory.Move(backup, target); }
+                catch (Exception restore) { Log.Warn("Patching", $"Could not put the old Global 6000 display package back: {restore.Message}"); }
                 try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
                 return false;
             }
+            try { if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true); }
+            catch (Exception ex) { Log.Debug("Patching", $"Old Global 6000 display package left at {backup}: {ex.Message}"); }
+            return true;
         }
 
         /// <summary>The MSFS 2024 Community folder (the Global is a 2024 aircraft), or null.</summary>

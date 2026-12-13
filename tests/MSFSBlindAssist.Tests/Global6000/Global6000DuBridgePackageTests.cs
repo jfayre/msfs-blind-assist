@@ -86,4 +86,30 @@ public class Global6000DuBridgePackageTests : IDisposable
         Assert.False(Global6000DuBridgePackage.Install(Community, Path.Combine(_root, "nowhere")));
         Assert.True(File.Exists(Path.Combine(Installed, "keep.txt")));
     }
+
+    // A file of the old package held open (the simulator running, OneDrive, a virus scanner): the install
+    // fails whole and the old package stays complete, never half deleted.
+    [Fact]
+    public void Install_WithAFileOfTheOldPackageHeld_LeavesTheOldPackageWhole()
+    {
+        Directory.CreateDirectory(Path.Combine(Installed, "a"));
+        File.WriteAllText(Path.Combine(Installed, "a", "first.txt"), "1");
+        File.WriteAllText(Path.Combine(Installed, "z-held.txt"), "2");
+        using (new FileStream(Path.Combine(Installed, "z-held.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(Global6000DuBridgePackage.Install(Community, Source));
+        Assert.True(File.Exists(Path.Combine(Installed, "a", "first.txt")));
+        Assert.True(File.Exists(Path.Combine(Installed, "z-held.txt")));
+    }
+
+    // MSFS loads every folder in Community that holds a manifest and a layout: a staging or backup copy
+    // there would be a second package. Nothing but the package itself is ever left in Community.
+    [Fact]
+    public void Install_LeavesNothingElseInCommunity()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, "old.txt"), "x");
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source));
+        Assert.Equal(new[] { Installed }, Directory.GetDirectories(Community));
+        Assert.False(File.Exists(Path.Combine(Installed, "old.txt")));
+    }
 }

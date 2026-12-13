@@ -25,6 +25,14 @@
   R._lastSig = null;
   R._polls = 0;
   R._sp = { pilot: null, copilot: null };
+  // The scratchpad message's alert key carries a count that steps on the first message after each of
+  // the reader's own presses on a field: the window speaks an alert once per key, so a second refusal
+  // in the same words is still heard, and a message left over from before an accepted entry is not.
+  R._spSeq = { pilot: 0, copilot: 0 };
+  R._spAwait = { pilot: false, copilot: false };
+  // Each element's row content at the last two reads: a press is refused when the row the pilot saw
+  // is not the row now there (a reused node on a page turn keeps its stamp).
+  R._prevRows = {};
 
   // ---------------------------------------------------------------------------------
   // the bus: typing, delete and the scratchpad's state ride it (measured 2026-12-13)
@@ -50,7 +58,12 @@
     var sides = ['pilot', 'copilot'];
     for (var i = 0; i < sides.length; i++) {
       (function (side) {
-        try { R.bus.getSubscriber().on('mkp_scratchpad_display_' + side).handle(function (v) { R._sp[side] = v; }); } catch (e) { }
+        try {
+          R.bus.getSubscriber().on('mkp_scratchpad_display_' + side).handle(function (v) {
+            if (v && v.message && R._spAwait[side]) { R._spSeq[side]++; R._spAwait[side] = false; }
+            R._sp[side] = v;
+          });
+        } catch (e) { }
       })(sides[i]);
     }
   })();
@@ -194,7 +207,7 @@
               key: '', level: 0, live: '', options: null };
     for (var k in f) if (f.hasOwnProperty(k)) o[k] = f[k];
     this.els.push(o);
-    R._latest[idx] = { el: node, role: f.role || 'static' };
+    R._latest[idx] = { el: node, role: f.role || 'static', row: node ? R.rowText(node) : '' };
     return o;
   };
 
@@ -377,7 +390,7 @@
     var w = new Walk(pane.querySelector('.fms-page-section.active') || pane);
     var side = R.sideOf(pane);
     var sp = R._sp[side];
-    if (sp && sp.message) w.add(null, { kind: 'alert', live: 'assertive', text: String(sp.message), key: 'alert:message' });
+    if (sp && sp.message) w.add(null, { kind: 'alert', live: 'assertive', text: String(sp.message), key: 'alert:message:' + R._spSeq[side] });
 
     var modals = pane.querySelectorAll('.mfw-overlay-root .modal');
     for (var m = 0; m < modals.length; m++) {
@@ -440,6 +453,8 @@
     try {
       R._polls++;
       var pane = R.fmsPane(), page, els;
+      R._prevRows = {};
+      for (var k in R._latest) if (R._latest.hasOwnProperty(k)) R._prevRows[k] = R._latest[k].row;
       R._latest = {};
       if (pane) {
         page = R.textOf(pane.querySelector('.submenu-fms .combo-box__selected'));
@@ -483,12 +498,36 @@
     if (typeof el.click === 'function') el.click(); else R.fire(el, 'click', window.MouseEvent, x, y);
   };
 
-  // Only an index the latest read gave, on an element still in the page.
+  // What tells a reused node apart after the display shows other content in it: the page number, and
+  // the values of the fields in the element's row (its table row, else a row-classed block, else its
+  // parent). Never the row's plain text: fuel, ETA and distance figures there change all flight.
+  R.rowText = function (el) {
+    var n = el;
+    while (n && n.nodeType === 1) {
+      if (n.tagName === 'TR' || /(__|-)row(--|$|\s)/.test(n.className || '')) break;
+      n = n.parentNode;
+    }
+    if (!n || n.nodeType !== 1) n = el.parentNode || el;
+    var pane = R.fmsPane();
+    var host = pane && (pane.querySelector('.submenu-fms-host') || pane);
+    var pg = host && host.querySelector('.submenu-fms__pagination .paginator-field .mkp-input-value');
+    var out = [pg ? R.textOf(pg) : ''];
+    var vals = n.querySelectorAll ? n.querySelectorAll('.mkp-input-value') : [];
+    for (var i = 0; i < vals.length; i++) out.push(R.textOf(vals[i]));
+    if (vals.length === 0 && R.hasClass(el, 'mkp-input')) out.push(R.textOf(el));
+    return out.join('|');
+  };
+
+  // Only an index the latest read gave, on an element still in the page, in a row showing what it
+  // showed at that read AND at the read before it (the relay is one read behind, so the pilot sees
+  // that one).
   R.target = function (idx) {
     var t = R._latest[idx];
     if (!t || !t.el) return t ? { refusal: 'not a control' } : { refusal: 'stale' };
     var el = document.querySelector('[' + R.ATTR + '="' + idx + '"]');
     if (!el || el !== t.el) return { refusal: 'stale' };
+    if (R.rowText(el) !== t.row) return { refusal: 'stale' };
+    if (R._prevRows.hasOwnProperty(idx) && R._prevRows[idx] !== t.row) return { refusal: 'stale' };
     return { el: el, role: t.role };
   };
 
@@ -527,6 +566,7 @@
       var side = R.sideOf(R.fmsPane());
       R.pub('mkp_scratchpad_line_edit', { side: side, kind: 'clrLine' });
       for (var i = 0; i < s.length; i++) R.pub('mkp_scratchpad_line_edit', { side: side, kind: 'append', char: s.charAt(i) });
+      R._spAwait[side] = true;
       R.click(t.el);
       R._lastSig = null;
       return 'sent';
@@ -541,7 +581,9 @@
     if (!R.hasClass(t.el, 'mkp-input--deletes')) return 'cannot delete';
     if (R.isDisabled(t.el)) return 'unavailable';
     try {
-      R.pub('mkp_scratchpad_delete_armed_' + R.sideOf(R.fmsPane()), true);
+      var dside = R.sideOf(R.fmsPane());
+      R.pub('mkp_scratchpad_delete_armed_' + dside, true);
+      R._spAwait[dside] = true;
       R.click(t.el);
       R._lastSig = null;
       return 'sent';

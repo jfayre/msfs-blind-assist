@@ -146,6 +146,12 @@ The Global's displays cannot be read from outside, so BA adds a small display re
 
 Until the simulator has loaded the reader, the window says what it is waiting for: *"Restart the simulator to finish installing BA's display reader."* If the pedestal display shows a map instead of the FMS, the window says so and offers a **Show FMS** button.
 
+<div class="callout note" role="note" markdown="1">
+
+**Note:** The display reader carries its own copy of the page that starts the Global's displays. If iniBuilds updates the aircraft and its displays then stay blank or behave strangely, delete the **zzz-msfsba-g6000-du-bridge** folder from your Community folder and restart the simulator: the aircraft works as before, without the FMS window, until a BA update brings a reader for the new version.
+
+</div>
+
 ### Reading a Page {#g6k-fms-reading}
 
 Each page starts with two drop-down lists: **Page**, the FMS page shown (INIT, FPLN SETUP, VNAV-THRST, WT & BAL, DEP PERF, ARR PERF and the others), and **Plan**, ACT or SEC. Choose a page in the Page list to go to it. A page with several sheets says *"Page 1 of 3"*; Page Down and Page Up move between them.
