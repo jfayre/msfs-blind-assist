@@ -407,10 +407,37 @@ Warnings speak first. Only the first warning of a list interrupts (`AnnounceImme
 
 **Probe.** To watch the bus again, hook `pub` on the element carrying `eventBus` in the fuel panel view, record topics matching `cas`, then restore `pub`.
 
+## The tuning panels
+
+Four Glareshield panels (Radios, Transponder, Minimums, Weather Radar) set what the CTP sets, through stock sim variables the CTP follows, except the radar (G6K-8). `Global6000Tuning` owns every parse, range, encoding and spoken format; the `.Tuning.cs` partial owns the writes.
+
+**Measured 2026-12-12** (the CTP shows each change):
+
+| Control | Read | Write |
+|---|---|---|
+| VHF 1/2 standby | `COM STANDBY FREQUENCY:n` | `K:COM_STBY_RADIO_SET_HZ` / `COM2_…`, Hz |
+| VHF swap | `COM ACTIVE FREQUENCY:n` | `K:COM_STBY_RADIO_SWAP` / `COM2_RADIO_SWAP` |
+| NAV 1/2 standby, swap | `NAV STANDBY/ACTIVE FREQUENCY:n` | `K:NAVn_STBY_SET_HZ`, `K:NAVn_RADIO_SWAP` (the swap also sets Manual) |
+| NAV tuning | `L:INI_NAVn_TUNING_MAN` 0 Auto, 1 Manual | the pair |
+| ADF 1/2 | `ADF ACTIVE FREQUENCY:n` | `K:ADF_ACTIVE_SET` / `ADF2_…`, BCD of kHz × 10,000 (55574528 = 350.0) |
+| Squawk | `TRANSPONDER CODE:1`, BCO16 | `K:XPNDR_SET`, BCD16 (4608 = 1200) |
+| Transponder mode | `TRANSPONDER STATE:1` | `(>A:TRANSPONDER STATE:1, number)`, 1 standby, 4 on |
+| Ident | `TRANSPONDER IDENT:1` | `K:XPNDR_IDENT_ON` |
+| Minimums mode | `L:WT_MINIMUMS_MODE` 0 off, 1 baro, 2 radio | the pair |
+| Baro / radio minimums | `DECISION ALTITUDE MSL` / `DECISION HEIGHT` | `K:SET_DECISION_ALTITUDE_MSL` / `K:SET_DECISION_HEIGHT`; shared by both pilots |
+
+The frequency writes go through `SendEvent` with the exact uint: the calculator path is float32 (DBG-3) and would land 121.5 MHz off by hertz. Two things the CTP code (`ini-g6000-ctp.js`) shows: its transponder mode word combines `TRANSPONDER STATE` with the TCAS traffic mode, a bus setting (Standby, TAOnly, Operating, Auto), so BA offers only Standby and On until it can reach the bus setting; and the radar settings are only bus topics (G6K-8). On 2026-12-13 the aircraft was cold and dark (radios unpowered), so the NAV Auto retune, the second radios, the decision height and ident are in the owner's in-sim test plan.
+
+**Read-backs.** A typed field or a swap calls `ExpectReadback(key)`; the next change of that key within 3 s is spoken once (`Describe`, the tuning format), even under a Ctrl+M mute, and never counted in the burst gate. A value already shown is spoken at once with no write (`PlanTypedWrite`), since no read-back would come. A NAV change is silent and uncounted while its `INI_NAVn_TUNING_MAN` is not 1 (or unknown): on Auto the FMS retunes it all flight. The typed fields' boxes show the aircraft's value with its decimals (`FormatTypedFieldSeed`, a hook every other aircraft leaves null).
+
+## Weather radar (G6K-8)
+
+The radar has no sim variable: power, mode, gain, tilt and auto tilt, per pilot, are bus topics (`wx_radar_<power_mode|submode|gain|tilt|tilt_auto>_<pilot|copilot>`). The CAS agent mirrors them both ways through BA's own L:vars `MSFSBA_G6K_RADAR_<SETTING>_<SIDE>` on each 500 ms poll, so the panel is ordinary L:var controls written alone (`Global6000Radar.WriteRpn`). Codes: power index in STBY, ON, TEST; mode in WX, WX_TURB, TURB, MAP; gain and tilt the number; auto tilt 1/0. The agent seeds the CTP's defaults (STBY, WX, 0, auto tilt on) or the topic the bus replays, never publishing on install, and ignores an L:var difference within 1 s of a bus delivery. Setting power On also writes that side's auto tilt On, as the CTP does. Measured 2026-12-13 (the HUD view): `SimVar` writes and reads L:vars in a Global view, and the bus replays `wx_radar_tilt_pilot` (a number). Still for the owner: that the radar picture shows on the MFD map after BA turns it on; if not, the panel comes out. Pinned by `radar.test.js` and `Global6000RadarTests`.
+
 ## Waiting for the MFD project
 
 Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet.":
-- The MKP, CCP, EMS and ACP keys and knobs, and the CTP's tune knobs, keys and menus: radios, transponder and audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
+- The MKP, CCP, EMS and ACP keys and knobs, the CTP's menus (the TCAS traffic mode among them) and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
 - EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
@@ -446,7 +473,7 @@ Project 2's Community package, over the aircraft's EventBus, brings these; until
 
 ## Rules this doc backs
 
-G6K-1 to G6K-7 are in `.claude/rules/global-6000.md`; the measurements behind the others:
+G6K-1 to G6K-8 are in `.claude/rules/global-6000.md`; the measurements behind the others:
 
 - **The write is the pair** `<v> (>L:X) (>H:X)`, invariant-formatted, one control per calculator call.
 - **The stock electrical simvars don't report the Global:** read `INI_AC_POWER_AVAILABLE` and the `INI_*` bus vars.

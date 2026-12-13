@@ -14,6 +14,7 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 
 - [Before You Fly](#g6k-before)
 - [How the Panels Are Organised](#g6k-panels)
+- [The Tuning Panels](#g6k-tuning)
 - [What You Will Hear](#g6k-announcements)
 - [The Autopilot Window](#g6k-autopilot)
 - [The EFB](#g6k-efb)
@@ -22,7 +23,7 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 
 </nav>
 
-This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: this first stage gives you every cockpit switch, background announcements, an autopilot window and the aircraft's EFB. The flight management system, the displays and the radios come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
+This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: this first stage gives you every cockpit switch, the radios, transponder, minimums and weather radar, background announcements, an autopilot window and the aircraft's EFB. The flight management system and the displays come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
 
 ## Before You Fly {#g6k-before}
 
@@ -35,7 +36,7 @@ The Global has no First Officer yet, so Output Shift+C says *"No checklist for t
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The Global has four sections, and their panels are in the order the aircraft's Normal Procedures visit them: work down the list and you follow the flows.
 
 - **Overhead**: Fire Protection, Hydraulics, Electrical, Exterior Lights, APU, Cabin Systems, Aural Warning, Fuel, Engine, Temperature, Bleed and Air Conditioning, Anti-Ice, Pressurization, Windshield Heat, Passenger Signs and Emergency Lights, Standby Compass, Reading Lights, Oxygen, Recorders.
-- **Glareshield**: Captain's Tuning Panel, Flight Control Panel, First Officer's Tuning Panel.
+- **Glareshield**: Captain's Tuning Panel, Radios, Transponder, Minimums, Weather Radar, Flight Control Panel, First Officer's Tuning Panel. The four in the middle are described in [The Tuning Panels](#g6k-tuning).
 - **Main Panel**: Pilot Side Panels, HUD, Standby Instrument, TAWS, Landing Gear, Yokes.
 - **Pedestal**: Engine Run, Flight Spoiler, RAT and Gear Release, Cockpit Lights, Parking Brake, Reversion Switch Panel, Ground Lift Dump, Trims, Thrust Levers, Crew Area.
 
@@ -47,6 +48,23 @@ Some things to know about the controls:
 - **Spring-loaded switches come back by themselves.** The manual pressurization and pack temperature switches spring back to their middle position about a second after you move them, as on the aircraft.
 - **The APU start.** Set the APU knob to Start and leave it: the aircraft returns it to Run by itself once the start begins. Do not set it back to Run yourself during the start, or the start stops.
 - **The RAT.** RAT Release deploys the ram air turbine, which stays out until you retract it from the aircraft's EFB.
+
+## The Tuning Panels {#g6k-tuning}
+
+The Radios, Transponder, Minimums and Weather Radar panels in the Glareshield section set what the aircraft's tuning panels set. A field you type in shows its current value when you tab to it; type the new value over it and press Enter. BA then reads the value back from the aircraft once, for example *"VHF 1 Standby: 121.500"*, so you know the aircraft took it. If you type the value already set, BA says it straight away. If the value is not allowed, BA says why, for example *"NAV frequency must be 108.00 to 117.95."*, and nothing is changed. You can type a decimal point or a decimal comma.
+
+- **Radios**: for VHF 1 and 2, the active frequency (read only), the standby frequency (118.000 to 136.975) and a Swap button, which reads back the new active frequency. NAV 1 and 2 are the same (108.00 to 117.95), each with a **NAV Tuning** choice: on **Auto** the FMS tunes that radio itself, and its changes are not announced; on **Manual** they are. Then ADF 1 and 2 (190.0 to 1799.5 kilohertz).
+- **Transponder**: the squawk (four digits, each 0 to 7), the **Transponder Mode** (Standby or On) and **Ident**, which says *"Ident pressed"*.
+- **Minimums**: **Minimums Mode** (Off, Baro or Radio), **Baro Minimums** (10 to 18,000 feet, in steps of 10) and **Radio Minimums** (5 to 999 feet). Both pilots share them.
+- **Weather Radar**: for the captain, then the first officer: **Radar Power** (Standby, On or Test), **Radar Mode** (WX, WX and TURB, TURB or MAP), **Radar Gain** (-3 to +3, with Normal in the middle), **Radar Tilt** (type -15 to +15 degrees, minus for down, in half degrees) and **Radar Auto Tilt**. Turning a radar on turns that side's auto tilt on, as the aircraft does.
+
+A frequency set from outside BA, for example by SayIntentions or vPilot, is announced once.
+
+<div class="callout note" role="note" markdown="1">
+
+**Note:** The transponder's traffic modes (TA only, TA/RA and Auto) are chosen on the aircraft's tuning panel menu, which BA cannot reach yet: **On** here is the transponder on with altitude reporting. The Weather Radar panel works through the same connection that reads the warning and caution messages, so its changes reach the aircraft, and the cockpit's reach BA, while that connection is up, within about a second.
+
+</div>
 
 ## What You Will Hear {#g6k-announcements}
 
@@ -134,7 +152,7 @@ These need a separate add-on package for the Global, which is still being built:
 
 - **The FMS.** Input Shift+M says *"Global FMS not available yet."*
 - **The displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
-- **The radios, the transponder, the audio panels and the tuning panel menus.**
+- **The audio panels and the tuning panel menus**, among them the transponder's traffic modes. The radios, the transponder code and mode, the minimums and the weather radar are in [The Tuning Panels](#g6k-tuning).
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.
 
 Not working yet: the **ELT** switch, which is left out of the panels.

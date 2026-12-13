@@ -90,8 +90,10 @@ public partial class IniBuildsGlobal6000Definition
     };
 
     /// <summary>A typed tuning field (its key ends in _SET): it shows the aircraft's value when
-    /// focused and applies a typed one on Enter (<see cref="Global6000Tuning"/>).</summary>
-    private static SimVarDefinition Typed(string key, string name, string display, string units, string help) => new()
+    /// focused and applies a typed one on Enter (<see cref="Global6000Tuning"/>). It keeps the app's
+    /// default entry help, as every typed field but the Fenix pitch trim does; a value out of range
+    /// says its range.</summary>
+    private static SimVarDefinition Typed(string key, string name, string display, string units) => new()
     {
         Name = name,
         DisplayName = display,
@@ -99,8 +101,7 @@ public partial class IniBuildsGlobal6000Definition
         Units = units,
         UpdateFrequency = UpdateFrequency.Continuous,
         IsAnnounced = true,
-        CurrentValueSourceKey = key,
-        EntryHelpText = help
+        CurrentValueSourceKey = key
     };
 
     /// <summary>A stock event button (the radio swaps, ident); its read-back, where it has one, is the
@@ -119,23 +120,20 @@ public partial class IniBuildsGlobal6000Definition
     /// tuning-mode and minimums-mode L:vars.</summary>
     private static void AddTuningVariables(Dictionary<string, SimVarDefinition> g)
     {
-        const string mhz = "Type a frequency in megahertz and press Enter";
         for (int n = 1; n <= 2; n++)
         {
             string i = n.ToString(CultureInfo.InvariantCulture);
             g[$"G6K_VHF{i}_ACTIVE"] = Readout($"COM ACTIVE FREQUENCY:{i}", $"VHF {i} Active", "MHz", "F3");
-            g[$"G6K_VHF{i}_STBY_SET"] = Typed($"G6K_VHF{i}_STBY_SET", $"COM STANDBY FREQUENCY:{i}", $"VHF {i} Standby", "MHz", mhz);
+            g[$"G6K_VHF{i}_STBY_SET"] = Typed($"G6K_VHF{i}_STBY_SET", $"COM STANDBY FREQUENCY:{i}", $"VHF {i} Standby", "MHz");
             g[$"G6K_VHF{i}_SWAP"] = Evt(n == 1 ? "COM_STBY_RADIO_SWAP" : "COM2_RADIO_SWAP", $"VHF {i} Swap");
             g[$"G6K_NAV{i}_ACTIVE"] = Readout($"NAV ACTIVE FREQUENCY:{i}", $"NAV {i} Active", "MHz", "F2");
-            g[$"G6K_NAV{i}_STBY_SET"] = Typed($"G6K_NAV{i}_STBY_SET", $"NAV STANDBY FREQUENCY:{i}", $"NAV {i} Standby", "MHz", mhz);
+            g[$"G6K_NAV{i}_STBY_SET"] = Typed($"G6K_NAV{i}_STBY_SET", $"NAV STANDBY FREQUENCY:{i}", $"NAV {i} Standby", "MHz");
             g[$"G6K_NAV{i}_SWAP"] = Evt($"NAV{i}_RADIO_SWAP", $"NAV {i} Swap");
             g[$"INI_NAV{i}_TUNING_MAN"] = Sw($"INI_NAV{i}_TUNING_MAN", $"NAV {i} Tuning", V("Auto", "Manual"));
-            g[$"G6K_ADF{i}_SET"] = Typed($"G6K_ADF{i}_SET", $"ADF ACTIVE FREQUENCY:{i}", $"ADF {i}", "kHz",
-                "Type a frequency in kilohertz and press Enter");
+            g[$"G6K_ADF{i}_SET"] = Typed($"G6K_ADF{i}_SET", $"ADF ACTIVE FREQUENCY:{i}", $"ADF {i}", "kHz");
         }
 
-        g["G6K_SQUAWK_SET"] = Typed("G6K_SQUAWK_SET", "TRANSPONDER CODE:1", "Squawk", "BCO16",
-            "Type four digits, each 0 to 7, and press Enter");
+        g["G6K_SQUAWK_SET"] = Typed("G6K_SQUAWK_SET", "TRANSPONDER CODE:1", "Squawk", "BCO16");
         g["G6K_XPDR_MODE"] = new SimVarDefinition
         {
             Name = "TRANSPONDER STATE:1",
@@ -153,10 +151,8 @@ public partial class IniBuildsGlobal6000Definition
         g["G6K_XPDR_IDENT"] = Evt("XPNDR_IDENT_ON", "Ident");
 
         g["WT_MINIMUMS_MODE"] = Sw("WT_MINIMUMS_MODE", "Minimums Mode", V("Off", "Baro", "Radio"));
-        g["G6K_MINS_BARO_SET"] = Typed("G6K_MINS_BARO_SET", "DECISION ALTITUDE MSL", "Baro Minimums", "feet",
-            "Type an altitude in feet and press Enter");
-        g["G6K_MINS_RADIO_SET"] = Typed("G6K_MINS_RADIO_SET", "DECISION HEIGHT", "Radio Minimums", "feet",
-            "Type a height in feet and press Enter");
+        g["G6K_MINS_BARO_SET"] = Typed("G6K_MINS_BARO_SET", "DECISION ALTITUDE MSL", "Baro Minimums", "feet");
+        g["G6K_MINS_RADIO_SET"] = Typed("G6K_MINS_RADIO_SET", "DECISION HEIGHT", "Radio Minimums", "feet");
 
         AddRadarVariables(g);
     }
@@ -184,8 +180,7 @@ public partial class IniBuildsGlobal6000Definition
                 Units = "degrees",
                 UpdateFrequency = UpdateFrequency.Continuous,
                 IsAnnounced = true,
-                CurrentValueSourceKey = tiltKey,
-                EntryHelpText = "Type a tilt in degrees, minus for down, and press Enter"
+                CurrentValueSourceKey = tiltKey
             };
             g[L("AUTOTILT")] = Sw(L("AUTOTILT"), $"{who} Radar Auto Tilt", V("Off", "On"));
         }
