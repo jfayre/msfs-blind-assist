@@ -54,10 +54,10 @@ public partial class MainForm
         form.ShowForm();
     }
 
-    // The Global FMS window (Shift+M): the shared EFB shell over the FMS relay, which reaches the
+    // The Global FMS window (Shift+M): an A380 MFD-style window over the FMS relay, which reaches the
     // pedestal display through BA's display package (docs/global-6000.md, "The FMS window").
     private CoherentPmdgEfbClient? coherentGlobal6000Fms;
-    private Forms.FBWA380.FbwEfbForm? global6000FmsForm;
+    private Forms.Global6000.Global6000FmsForm? global6000FmsForm;
     private string? global6000FmsReaderSource;
     // Set once BA installed the display package in this run: the simulator loads it only on its next
     // start, so until the display answers the window says to restart.
@@ -128,14 +128,7 @@ public partial class MainForm
         var form = global6000FmsForm;
         if (form == null || form.IsDisposed)
         {
-            var c = client;
-            form = new Forms.FBWA380.FbwEfbForm(client, announcer, "Global FMS", "FMS", "FMS",
-                extraKeys: key =>
-                {
-                    if (Global6000FmsKeys.KeyFor(key) is not { } name) return false;
-                    c.EnqueueCommand("press_key", new Dictionary<string, string> { ["value"] = name });
-                    return true;
-                });
+            form = new Forms.Global6000.Global6000FmsForm(client, announcer);
             global6000FmsForm = form;
             var f = form;
             f.VisibleChanged += (_, _) => coherentGlobal6000Fms?.SetActive(!f.IsDisposed && f.Visible);

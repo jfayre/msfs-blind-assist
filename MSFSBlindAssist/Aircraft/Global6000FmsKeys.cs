@@ -24,6 +24,13 @@ public static class Global6000FmsKeys
         [Keys.PageDown] = "NEXT",
     };
 
+    /// <summary>The window's keypad buttons: the FMS key, and the label whose "&amp;" letter is its Alt shortcut.</summary>
+    public static IReadOnlyList<(string Key, string Label)> Buttons { get; } = new[]
+    {
+        ("EXEC", "&EXEC"), ("CNCL", "&CNCL"), ("DIR", "&DIR"), ("DEP_ARR", "DEP/&ARR"),
+        ("ROUTE", "&ROUTE"), ("FMS", "&FMS"), ("MSG", "&MSG"), ("IDX", "&IDX"),
+    };
+
     /// <summary>Every key the window maps.</summary>
     public static IReadOnlyCollection<Keys> Mapped => Map.Keys;
 

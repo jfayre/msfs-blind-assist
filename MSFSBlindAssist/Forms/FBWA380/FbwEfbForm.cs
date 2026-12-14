@@ -101,18 +101,10 @@ public class FbwEfbForm : Form
 
     private System.Windows.Forms.Timer _statusTimer = null!;
 
-    /// <summary>The keys the window itself handles; an owner's extra keys must not take them.</summary>
-    internal static readonly IReadOnlyCollection<Keys> OwnKeys = new[] { Keys.F5, Keys.F6, Keys.Return, Keys.Delete, Keys.Tab, Keys.Shift | Keys.Tab };
-
-    // An owner's own keys (the Global FMS window's keypad), asked before the window's; null for every
-    // other window, whose page then never sends a key or a delete at all.
-    private readonly Func<Keys, bool>? _extraKeys;
-
     public FbwEfbForm(IMcduBridge bridgeServer, ScreenReaderAnnouncer announcer,
                           string? windowTitle = null, string? deviceNoun = null, string? pageLabel = null,
-                          string? notConnectedHint = null, Func<Keys, bool>? extraKeys = null)
+                          string? notConnectedHint = null)
     {
-        _extraKeys = extraKeys;
         _bridgeServer = bridgeServer;
         _announcer = announcer;
         _windowTitle = windowTitle ?? "FBW flyPad EFB";
@@ -230,12 +222,6 @@ public class FbwEfbForm : Form
 
         KeyDown += (s, e) =>
         {
-            // The list-mode fallback's route to an owner's keys; in browser mode the page posts them.
-            if (_extraKeys != null && _extraKeys(e.KeyData))
-            {
-                e.Handled = true; e.SuppressKeyPress = true;
-                return;
-            }
             if (e.KeyCode == Keys.F5)
             {
                 _bridgeServer.EnqueueCommand("get_display_elements");
@@ -670,21 +656,6 @@ public class FbwEfbForm : Form
             {
                 // F5 inside the WebView2 (it captures the key before the form does).
                 _bridgeServer.EnqueueCommand("get_display_elements");
-            }
-            else if (type == "key" && _extraKeys != null)
-            {
-                // An owner's key from inside the WebView2 (only a window given extra keys posts these).
-                int code = root.TryGetProperty("keyCode", out var kc) && kc.TryGetInt32(out var n) ? n : 0;
-                Keys k = (Keys)code;
-                if (root.TryGetProperty("alt", out var a) && a.ValueKind == JsonValueKind.True) k |= Keys.Alt;
-                if (root.TryGetProperty("ctrl", out var cr) && cr.ValueKind == JsonValueKind.True) k |= Keys.Control;
-                if (root.TryGetProperty("shift", out var sh) && sh.ValueKind == JsonValueKind.True) k |= Keys.Shift;
-                if (code != 0) _extraKeys(k);
-            }
-            else if (type == "delete" && _extraKeys != null)
-            {
-                // Delete on a field the pilot has not typed in: the device clears it (the Global's FMS).
-                _bridgeServer.EnqueueCommand("delete_element_value", new Dictionary<string, string> { ["index"] = idx });
             }
         }
         catch { /* malformed message — ignore */ }
@@ -1125,8 +1096,7 @@ public class FbwEfbForm : Form
     // context (controlled internal labels never contain them, but never trust a literal into markup).
     private string BuildPageHtml() =>
         PageHtml.Replace("{{TITLE}}", SanitizeForMarkup(_windowTitle))
-                .Replace("{{NOUN}}", SanitizeForMarkup(_deviceLabel))
-                .Replace("{{EXTRA_KEYS}}", _extraKeys != null ? "true" : "false");
+                .Replace("{{NOUN}}", SanitizeForMarkup(_deviceLabel));
 
     private static string SanitizeForMarkup(string s)
     {
@@ -1286,7 +1256,7 @@ public class FbwEfbForm : Form
       var fl = document.createElement('label'); fl.className = 'fld';
       var sp2 = document.createElement('span'); sp2.textContent = (text || 'Field') + ': '; fl.appendChild(sp2);
       var inp = document.createElement('input'); inp.type = 'text'; inp.className = 'in';
-      inp.value = it.value || ''; inp._shown = inp.value; if (it.disabled) inp.disabled = true;
+      inp.value = it.value || ''; if (it.disabled) inp.disabled = true;
       inp.setAttribute('data-idx', String(it.idx)); inp.setAttribute('aria-label', text || 'Field');
       function commit() { post({ type: 'set', idx: inp.getAttribute('data-idx'), value: inp.value, controlType: 'text' }); }
       if (it.commit === 'enter') {
@@ -1403,7 +1373,7 @@ public class FbwEfbForm : Form
         c._val = ev2;
         if ((document.activeElement !== c || !c._dirty) && c.value !== ev2) c.value = ev2;
       }
-      else if (document.activeElement !== c) { var nv = it.value || ''; if (c.value !== nv) c.value = nv; c._shown = nv; }
+      else if (document.activeElement !== c) { var nv = it.value || ''; if (c.value !== nv) c.value = nv; }
       var sp2 = node.querySelector('span'); if (sp2) setText(sp2, (text || 'Field') + ': ');
       return;
     }
@@ -1510,22 +1480,8 @@ public class FbwEfbForm : Form
     else if (focused && focused !== document.activeElement && list.contains(focused)) focused.focus();
   };
 
-  // An owner's own keys ({{EXTRA_KEYS}} true only for a window given them: the Global FMS). Delete on a
-  // text box still showing the device's value (inp._shown) clears the field on the device; once the
-  // pilot has typed in it, Delete edits the text as usual.
-  var EXTRA_KEYS = {{EXTRA_KEYS}};
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'F5') { e.preventDefault(); post({ type: 'refresh' }); return; }
-    if (!EXTRA_KEYS) return;
-    var t = e.target;
-    if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.shiftKey && t && t.tagName === 'INPUT' && t.type === 'text'
-        && t.getAttribute('data-idx') && !t.disabled && t.value === (t._shown || '')) {
-      e.preventDefault(); post({ type: 'delete', idx: t.getAttribute('data-idx') }); return;
-    }
-    if ((e.altKey && /^[A-Za-z]$/.test(e.key)) || e.key === 'PageUp' || e.key === 'PageDown') {
-      e.preventDefault();
-      post({ type: 'key', keyCode: e.keyCode, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey });
-    }
+    if (e.key === 'F5') { e.preventDefault(); post({ type: 'refresh' }); }
   });
 </script>
 </body>

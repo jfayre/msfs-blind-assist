@@ -1,6 +1,5 @@
 using System.Windows.Forms;
 using MSFSBlindAssist.Aircraft;
-using MSFSBlindAssist.Forms.FBWA380;
 using Xunit;
 
 namespace MSFSBlindAssist.Tests.Global6000;
@@ -29,11 +28,18 @@ public class Global6000FmsKeysTests
     [InlineData(Keys.Shift | Keys.PageDown)]
     public void UnmappedKey_IsNull(Keys key) => Assert.Null(Global6000FmsKeys.KeyFor(key));
 
+    // Each window button's Alt letter (what the screen reader names as its shortcut) presses its own key.
     [Fact]
-    public void NoKeyCollidesWithTheWindowsOwn()
+    public void EveryButtonsAltLetter_PressesItsOwnKey()
     {
-        foreach (Keys k in Global6000FmsKeys.Mapped)
-            Assert.DoesNotContain(k, FbwEfbForm.OwnKeys);
+        Assert.Equal(8, Global6000FmsKeys.Buttons.Count);
+        foreach (var (key, label) in Global6000FmsKeys.Buttons)
+        {
+            int amp = label.IndexOf('&');
+            Assert.True(amp >= 0 && amp < label.Length - 1, label);
+            var letter = (Keys)char.ToUpperInvariant(label[amp + 1]);
+            Assert.Equal(key, Global6000FmsKeys.KeyFor(Keys.Alt | letter));
+        }
     }
 
     [Fact]
