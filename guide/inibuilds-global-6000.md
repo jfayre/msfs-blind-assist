@@ -138,7 +138,7 @@ When you press a Panel State, the EFB asks you to confirm. BA reads the question
 
 ## The FMS {#g6k-fms}
 
-**Input Shift+M** opens the **Global FMS** window. It reads the FMS on the pedestal display, the one between the seats, and works like the EFB windows: browse mode to read, Enter to press a button, F5 to re-read the page. Your presses act on the keypad of the seat the pedestal display follows, which is the Captain's unless you have changed it.
+**Input Shift+M** opens the **Global FMS** window. It reads the FMS on the pedestal display, the one between the seats, and works like the FlyByWire A380's MFD window: a list of lines to arrow through, a scratchpad to type in, and buttons for the keypad's keys. F5 re-reads the page. Your presses act on the keypad of the seat the pedestal display follows, which is the Captain's unless you have changed it.
 
 ### Installing the Display Reader {#g6k-fms-install}
 
@@ -154,38 +154,48 @@ Until the simulator has loaded the reader, the window says what it is waiting fo
 
 ### Reading a Page {#g6k-fms-reading}
 
-Each page starts with two drop-down lists: **Page**, the FMS page shown (INIT, FPLN SETUP, VNAV-THRST, WT & BAL, DEP PERF, ARR PERF and the others), and **Plan**, ACT or SEC. Choose a page in the Page list to go to it. A page with several sheets says *"Page 1 of 3"*; Page Down and Page Up move between them.
+From the top, the window has a status line, the **Go to FMS page** list, the **FMS display**, the **Scratchpad input** and the keypad buttons. Choose a page in Go to FMS page to go to it. When the page changes, BA says its name and the display goes back to its first line.
 
-Then come the page's lines, in the order the display shows them: a label with its value, such as *"ORIG: CYUL"*, an edit field for each value you can enter, and buttons. A value the FMS does not let you change is read as a line, such as *"Leg 1 via: empty"*. The page ends with the heading **Page keys** and the buttons along the bottom of the display (INIT, IDX, MSG and so on). A pop-up, such as the INDEX list or FPLN UPLINK, comes first, with a **Close** button.
+The display has one line per item, in the order the pedestal display shows them, each saying what it is:
 
-### Entering and Deleting Values {#g6k-fms-entering}
+- An edit field: *"ORIG: CYUL, edit"*, or *"Leg 8 via: empty, edit"*.
+- A choice: *"RWY CONDITION: DRY, combo box, collapsed"*. The first two lines of every page are the choices **Page** (INIT, FPLN SETUP, VNAV-THRST, WT & BAL, DEP PERF, ARR PERF and the others) and **Plan** (ACT or SEC).
+- A button: *"ACTIVATE SEC, button"*. A control the FMS does not take now ends with *"dimmed"*.
+- Plain text, such as a value the FMS does not let you change: *"DEST2: empty"*.
 
-Type in an edit field and press **Enter**. BA types the text on the FMS keypad and presses the field, as you would in the cockpit. If the FMS refuses the entry, you hear its message, for example *"INVALID ENTRY"* or *"NOT IN DATA BASE"*, and the field keeps its old value.
+A page with several sheets says *"Page 1 of 3"*. A pop-up, such as the INDEX list or FPLN UPLINK, comes first, with a **Close** button. The page ends with **Page keys** and the buttons along the bottom of the display (INIT, IDX, MSG and so on).
 
-To delete a value, move to its field and press **Delete** before typing anything: BA arms the FMS's delete key and presses the field. Once you have typed in the field, Delete edits your text as usual.
+### Pressing, Choosing and Entering {#g6k-fms-entering}
+
+- **Enter on a button** presses it.
+- **Enter on a choice** expands it: its options follow as lines, such as *"DRY, option, selected"* and *"WET, option"*, and the cursor goes to the selected one. Enter on an option chooses it and collapses the list; **Escape** collapses it without choosing.
+- **To enter a value**, type it in the scratchpad (**Alt+S** takes you there), go back to the display, move to the field and press **Enter**. BA says what you entered, types it on the FMS keypad and presses the field, as you would in the cockpit. Enter in the scratchpad itself sends the text to the line selected in the display. A choice takes a typed value too, such as WET.
+- If the FMS refuses an entry, you hear its message, for example *"INVALID ENTRY"* or *"NOT IN DATA BASE"*, and the field keeps its old value.
+- **Delete** clears the selected field: BA arms the FMS's delete key and presses the field. **Backspace** is CLR: it empties the scratchpad first, then clears the field. **Escape** in the scratchpad empties it.
 
 ### The Keypad Keys {#g6k-fms-keys}
 
-While the window has the focus:
+The buttons below the scratchpad, with their keys, work from anywhere in the window:
 
 - **Alt+E**: EXEC. **Alt+C**: CNCL.
 - **Alt+D**: DIR. **Alt+A**: DEP/ARR. **Alt+R**: ROUTE. **Alt+F**: FMS. **Alt+M**: MSG. **Alt+I**: IDX.
-- **Page Down** and **Page Up**: NEXT and PREV.
+- **Page Down** and **Page Up**, or **Ctrl+Down** and **Ctrl+Up**: NEXT and PREV.
+- **Alt+S**: the scratchpad. **F5**: re-read the page.
 
 ### Loading a Flight Plan from SimBrief {#g6k-fms-simbrief}
 
 Plan the flight on SimBrief first. Then, in the FMS window:
 
-1. Choose **FPLN SETUP** in the Page list.
+1. Choose **FPLN SETUP** in Go to FMS page.
 2. Press **FPLN UPLINK**. A pop-up opens with two buttons: **MSFS EFB**, which pulls the route staged on the simulator's own tablet, and **SIMBRIEF**, which pulls your latest SimBrief flight plan.
 3. Press **SIMBRIEF**. You hear *"FMS message: DL FPLN LOADED"*. The flight plan goes into the **secondary** plan, not the active one.
-4. To check it, choose **SEC** in the Plan list. The page then reads the origin, destination, cruise level and alternate, and the route one leg at a time: *"Leg 1 via: DIRECT"*, *"Leg 1 to: RORMA"*, and so on, with the arrival as for example *"Leg 7 via: OTNIK.BOXUM7"*. A long route has two pages; Page Down shows the rest.
+4. To check it, choose **SEC** in the Plan choice. The page then reads the origin, destination, cruise level and alternate, and the route one leg at a time: *"Leg 1 via: DIRECT"*, *"Leg 1 to: RORMA"*, and so on, with the arrival as for example *"Leg 7 via: OTNIK.BOXUM7"*. A long route has two pages; Page Down shows the rest.
 5. Press **ACTIVATE SEC**, at the bottom of the page. You hear *"Flight plan modified, EXEC to confirm"*.
-6. Press **Alt+E** (EXEC). The plan becomes the active one, and the Plan list says ACT.
+6. Press **Alt+E** (EXEC). The plan becomes the active one, and the Plan choice says ACT.
 
 ### Typing a Route by Hand {#g6k-fms-route}
 
-1. On **FPLN SETUP**, type the departure airport in **ORIG** and the destination in **DEST**, each followed by Enter, and your cruise level in **CRZ ALT**.
+1. On **FPLN SETUP**, enter the departure airport in **ORIG**, the destination in **DEST** and your cruise level in **CRZ ALT**, each through the scratchpad as described above.
 2. The route lines below, **Leg 1 via** and **Leg 1 to**, become edit fields once the plan has an origin. Type an airway in the via field and the fix where you leave it in the to field, or leave via empty and type a fix to fly direct to it. After the last leg there is always an empty pair, such as **Leg 8 via** and **Leg 8 to**, for the next one.
 3. Choose departure and arrival procedures with **Alt+A** (DEP/ARR), described below.
 4. Press **Alt+E** (EXEC).
@@ -194,7 +204,7 @@ Plan the flight on SimBrief first. Then, in the FMS window:
 
 **Alt+A** (DEP/ARR) opens the **DEPARTURES** pop-up for the active plan's origin, over the **DEP PERF** page. It lists the runways, then the departures, then the transitions, each as a button; the chosen ones say so, for example *"RW13, selected"*. **ARRIVALS** switches to the destination's arrivals, and **Close** closes the pop-up.
 
-**DEP PERF**, the takeoff data page, has edit fields for the airfield (OAT, wind, QNH, runway length and the others) and choices you set from a list: **RWY CONDITION** (DRY or WET), **SLATS/FLAPS**, **THRUST REV**, **ENG BLEED**, **OVERSPEED**, **APU** and **THRUST MODE** (NORM or FLEX). Then come V1, VR, V2, the takeoff weight and VFTO.
+**DEP PERF**, the takeoff data page, has edit fields for the airfield (OAT, wind, QNH, runway length and the others) and choices you expand with Enter: **RWY CONDITION** (DRY or WET), **SLATS/FLAPS**, **THRUST REV**, **ENG BLEED**, **OVERSPEED**, **APU** and **THRUST MODE** (NORM or FLEX). Then come V1, VR, V2, the takeoff weight and VFTO.
 
 ### What You Hear Without the Window {#g6k-fms-announcements}
 

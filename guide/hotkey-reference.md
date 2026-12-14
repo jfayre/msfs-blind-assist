@@ -676,8 +676,11 @@ Ctrl+A rounds the altitude to the nearest 100 feet.
 
 - **Alt+E** — EXEC. **Alt+C** — CNCL.
 - **Alt+D** — DIR. **Alt+A** — DEP/ARR. **Alt+R** — ROUTE. **Alt+F** — FMS. **Alt+M** — MSG. **Alt+I** — IDX.
-- **Page Up** and **Page Down** — the previous and next page (PREV and NEXT).
-- **Delete**, in a field you have not typed in — deletes the field's value on the FMS.
+- **Page Up** and **Page Down**, or **Ctrl+Up** and **Ctrl+Down** — the previous and next page (PREV and NEXT).
+- **Enter** on a display line — press a button, expand a choice or pick its option, or send the scratchpad to a field.
+- **Escape** — collapse an expanded choice; in the scratchpad, empty it.
+- **Delete** — clear the selected field on the FMS. **Backspace** — CLR: the scratchpad first, then the field.
+- **Alt+S** — the scratchpad.
 - **F5** — read the page again.
 
 ### General keys that differ or don't work here {#hk-global6000-differ}
