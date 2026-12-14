@@ -103,7 +103,7 @@ public static class Global6000FmsView
 
     /// <summary>
     /// The text of each live item (an FMS reply or refusal, a wrong-page notice) not yet spoken, once per
-    /// key; a key that leaves the page is forgotten, so the alert speaks again if it comes back.
+    /// key and text; one that leaves the page is forgotten, so the alert speaks again if it comes back.
     /// </summary>
     public static IReadOnlyList<string> NewAlerts(IReadOnlyList<Global6000FmsItem> items, ISet<string> spoken)
     {
@@ -112,7 +112,8 @@ public static class Global6000FmsView
         foreach (var it in items)
         {
             if (it.Live.Length == 0 || string.IsNullOrWhiteSpace(it.Text)) continue;
-            string key = it.Key.Length > 0 ? it.Key : "text:" + it.Text;
+            // Key and text: the relay keeps one key for its changing waiting messages.
+            string key = it.Key + OptionSeparator + it.Text;
             now.Add(key);
             if (!spoken.Contains(key)) speak.Add(it.Text);
         }

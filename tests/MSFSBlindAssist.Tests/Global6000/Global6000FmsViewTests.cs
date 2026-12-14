@@ -110,6 +110,16 @@ public class Global6000FmsViewTests
         Assert.Equal(new[] { "INVALID ENTRY" }, Global6000FmsView.NewAlerts(new[] { Alert("INVALID ENTRY", "alert:message:2") }, spoken));
     }
 
+    // The relay names all its waiting messages "relay:alert": a new text under it is a new message.
+    [Fact]
+    public void NewAlerts_ANewTextUnderTheSameKey_Speaks()
+    {
+        var spoken = new HashSet<string>();
+        Global6000FmsView.NewAlerts(new[] { Alert("The pedestal display is not answering.", "relay:alert") }, spoken);
+        Assert.Equal(new[] { "Restart the simulator to finish installing BA's display reader." },
+            Global6000FmsView.NewAlerts(new[] { Alert("Restart the simulator to finish installing BA's display reader.", "relay:alert") }, spoken));
+    }
+
     [Fact]
     public void NewAlerts_AnAlertThatLeftAndCameBack_SpeaksAgain()
     {

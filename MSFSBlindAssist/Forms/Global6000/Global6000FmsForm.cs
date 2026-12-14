@@ -24,6 +24,7 @@ public class Global6000FmsForm : Form
     private readonly IMcduBridge _client;
     private readonly ScreenReaderAnnouncer _announcer;
     private readonly System.Windows.Forms.Timer _statusTimer;
+    private readonly System.Windows.Forms.Timer _pageNavTimer = new() { Interval = 350 };
     private IntPtr _previousWindow = IntPtr.Zero;
 
     private Label _status = null!;
@@ -90,7 +91,15 @@ public class Global6000FmsForm : Form
             AccessibleName = "Go to FMS page",
             AccessibleDescription = "Jump to any FMS page."
         };
-        _pagePicker.SelectionChangeCommitted += (_, _) => GoToPickedPage();
+        // As the A380 window: a closed list fires per arrow key, so go to the page only once the pilot
+        // stops arrowing (350 ms), never to each page passed over.
+        _pageNavTimer.Tick += (_, _) => { _pageNavTimer.Stop(); GoToPickedPage(); };
+        _pagePicker.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncingPicker) return;
+            _pageNavTimer.Stop();
+            _pageNavTimer.Start();
+        };
         Controls.Add(_pagePicker);
 
         _display = new ListBox
@@ -205,8 +214,10 @@ public class Global6000FmsForm : Form
                 _pagePicker.Items.Clear();
                 foreach (var o in page.Options) _pagePicker.Items.Add(o);
             }
+            // Never move the list under the pilot: not while it is open, focused or about to go to a page.
             int at = page.Options.ToList().IndexOf(page.Value);
-            if (!_pagePicker.DroppedDown && _pagePicker.SelectedIndex != at) _pagePicker.SelectedIndex = at;
+            bool inUse = _pagePicker.DroppedDown || _pagePicker.Focused || _pageNavTimer.Enabled;
+            if (!inUse && _pagePicker.SelectedIndex != at) _pagePicker.SelectedIndex = at;
         }
         finally { _syncingPicker = false; }
     }
@@ -340,6 +351,16 @@ public class Global6000FmsForm : Form
             Rebuild();
             return;
         }
+        if (item.IsField)
+        {
+            // Measured 2026-12-13: pressing a field with an empty scratchpad copies its value into the
+            // FMS's own scratchpad, which the pilot cannot see here. Do that in BA's scratchpad instead,
+            // so the value can be edited and sent back with Enter.
+            _scratchpad.Text = item.Value;
+            _scratchpad.Focus();
+            _scratchpad.SelectAll();
+            return;
+        }
         Send("click_display_element", item.Idx);
     }
 
@@ -382,6 +403,8 @@ public class Global6000FmsForm : Form
             _client.StateUpdated -= OnStateUpdated;
             _statusTimer.Stop();
             _statusTimer.Dispose();
+            _pageNavTimer.Stop();
+            _pageNavTimer.Dispose();
         }
         base.Dispose(disposing);
     }
