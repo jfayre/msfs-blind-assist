@@ -74,6 +74,22 @@ public class Global6000EmsTestsTests
         Assert.Null(t.OnEnded(2, 1));
     }
 
+    // The three EMS variables ride the continuous batch, sorted by name into the middle of the L: block: every
+    // Global variable after them must still land in a registered batch (1 to 5), or it stops speaking silently.
+    // And the ended id sorts before the counter it names, so a batch delivers it first.
+    [Fact]
+    public void EmsTestVariables_RideTheBatch_AndEveryGlobalVariableStillFits()
+    {
+        var vars = new IniBuildsGlobal6000Definition().GetVariables();
+        var batches = MSFSBlindAssist.SimConnect.ContinuousBatchLayout.BatchNumbers(vars);
+        foreach (var key in new[] { IniBuildsGlobal6000Definition.EmsTestActiveKey, IniBuildsGlobal6000Definition.EmsTestEndedSeqKey,
+                                    IniBuildsGlobal6000Definition.EmsTestEndedIdKey })
+            Assert.True(batches.ContainsKey(key), key);
+        Assert.All(batches, kv => Assert.InRange(kv.Value, 1, 5));
+        var order = MSFSBlindAssist.SimConnect.ContinuousBatchLayout.Order(vars).Select(kv => kv.Key).ToList();
+        Assert.True(order.IndexOf(IniBuildsGlobal6000Definition.EmsTestEndedIdKey) < order.IndexOf(IniBuildsGlobal6000Definition.EmsTestEndedSeqKey));
+    }
+
     [Theory]
     [InlineData(1, "Fire test")]
     [InlineData(2, "Stall test")]
