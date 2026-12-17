@@ -225,9 +225,28 @@ public partial class MainForm
         coherentGlobal6000Fms = null;
     }
 
+    // The Global windows list (Ctrl+Shift+F in input mode): the FMS and EMS windows.
+    private Forms.Global6000.Global6000WindowsForm? global6000WindowsForm;
+
+    /// <summary>Opens the Global windows list, or brings an open one forward.</summary>
+    private void ShowGlobal6000Windows()
+    {
+        hotkeyManager.ExitInputHotkeyMode();
+        var list = global6000WindowsForm;
+        if (list == null || list.IsDisposed)
+        {
+            list = new Forms.Global6000.Global6000WindowsForm(
+                Forms.Global6000.Global6000Windows.Build(ShowGlobal6000FmsDialog, ShowGlobal6000EmsDialog), announcer);
+            global6000WindowsForm = list;
+        }
+        list.ShowForm();
+    }
+
     /// <summary>Forms first, then their clients, on an aircraft switch and on exit.</summary>
     private void DisposeGlobal6000Efbs()
     {
+        if (global6000WindowsForm is { IsDisposed: false } windows) windows.Dispose();
+        global6000WindowsForm = null;
         DisposeGlobal6000Fms();
         for (int i = 0; i < 2; i++)
         {

@@ -348,8 +348,14 @@ public partial class MainForm
                 }
                 break;
             case HotkeyAction.ShowAircraftWindows:
-                // Reached only when the aircraft did not handle the key (today the Fenix A320 is the one
-                // aircraft with a window list). Say so: a silent key reads as a broken one.
+                // The Global's windows list: its windows open from MainForm (as Shift+M's FMS window does).
+                if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
+                {
+                    ShowGlobal6000Windows();
+                    break;
+                }
+                // Reached only when the aircraft did not handle the key (the Fenix A320 handles its own list).
+                // Say so: a silent key reads as a broken one.
                 announcer.AnnounceImmediate("This aircraft has no extra windows.");
                 break;
             case HotkeyAction.ShowOANS:
