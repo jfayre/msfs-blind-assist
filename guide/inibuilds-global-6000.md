@@ -142,13 +142,13 @@ When you press a Panel State, the EFB asks you to confirm. BA reads the question
 
 ### Installing the Display Reader {#g6k-fms-install}
 
-The Global's displays cannot be read from outside, so BA adds a small display reader to your Community folder, named **zzz-msfsba-g6000-du-bridge**. The first time you press Input Shift+M, BA asks whether to install it. Answer **Yes**, then restart the simulator once; after that, Input Shift+M opens the window straight away. BA asks again only when a new version of BA brings a new reader, and the same restart applies.
+The Global's displays cannot be read from outside, so BA adds a small display reader to your Community folder, named **zzz-msfsba-g6000-du-bridge**. The first time you press Input Shift+M, BA asks whether to install it. Answer **Yes**, then restart the simulator once; after that, Input Shift+M opens the window straight away. BA asks again, saying *"The Global or BA has been updated"*, only when a new version of BA brings a new reader or an iniBuilds update changes the page that starts the Global's displays. Answer **Yes** and restart the simulator once more.
 
 Until the simulator has loaded the reader, the window says what it is waiting for: *"Restart the simulator to finish installing BA's display reader."* If the pedestal display shows a map instead of the FMS, the window says so and offers a **Show FMS** button.
 
 <div class="callout note" role="note" markdown="1">
 
-**Note:** The display reader carries its own copy of the page that starts the Global's displays. If iniBuilds updates the aircraft and its displays then stay blank or behave strangely, delete the **zzz-msfsba-g6000-du-bridge** folder from your Community folder and restart the simulator: the aircraft works as before, without the FMS window, until a BA update brings a reader for the new version.
+**Note:** The display reader replaces the page that starts the Global's displays with the aircraft's own page plus one line of BA's, and BA rebuilds it from your installed aircraft each time you press Input Shift+M, so an aircraft update needs only that one restart. If the displays ever stay blank or behave strangely, delete the **zzz-msfsba-g6000-du-bridge** folder from your Community folder and restart the simulator: the aircraft works as before, without the FMS window, and Input Shift+M offers to install the reader again.
 
 </div>
 

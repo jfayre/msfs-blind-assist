@@ -67,6 +67,10 @@ public partial class MainForm
         "BA needs to add a small display reader to the simulator for the Global's FMS. Install it now? "
         + "The simulator must be restarted once afterwards.";
 
+    internal const string Global6000FmsRefreshOffer =
+        "The Global or BA has been updated, so BA's display reader needs refreshing to match. Refresh it now? "
+        + "The simulator must be restarted once afterwards.";
+
     /// <summary>
     /// Shift+M on the Global: the FMS window. Offers BA's display package first when it is missing or
     /// older than this BA's; the window opens either way once the pilot says yes, and says what it
@@ -83,12 +87,17 @@ public partial class MainForm
             announcer.AnnounceImmediate("Could not find the simulator's Community folder.");
             return;
         }
-        var state = Patching.Global6000DuBridgePackage.GetState(community);
+        Patching.Global6000DuBridgePackage.CleanUpLeftovers(community);
+        // The display page is built from the installed aircraft each time, so an aircraft update that
+        // changed it shows as an outdated package (null: the aircraft's files were not found).
+        string? page = Patching.Global6000DuTemplate.BuildPage(community);
+        var state = Patching.Global6000DuBridgePackage.GetState(community, page);
         if (state != Patching.Global6000DuBridgePackage.PackageState.Current && !global6000FmsPackageInstalled)
         {
-            var answer = MessageBox.Show(this, Global6000FmsOffer, "Global FMS", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            string offer = state == Patching.Global6000DuBridgePackage.PackageState.Missing ? Global6000FmsOffer : Global6000FmsRefreshOffer;
+            var answer = MessageBox.Show(this, offer, "Global FMS", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return;
-            if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory))
+            if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory, page))
             {
                 MessageBox.Show(this, "Could not install the display reader. The debug log says why.", "Global FMS",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -121,7 +130,7 @@ public partial class MainForm
                 () => reader,
                 () => global6000FmsPackageInstalled
                     ? Patching.Global6000DuBridgePackage.PackageState.Outdated
-                    : Patching.Global6000DuBridgePackage.GetState(community));
+                    : Patching.Global6000DuBridgePackage.GetState(community, page));
             coherentGlobal6000Fms = client;
             client.Start();
         }

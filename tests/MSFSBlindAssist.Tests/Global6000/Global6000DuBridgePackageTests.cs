@@ -101,6 +101,50 @@ public class Global6000DuBridgePackageTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Installed, "z-held.txt")));
     }
 
+    private string InstalledPage => Path.Combine(Installed, Global6000DuBridgePackage.PageRelativePath);
+
+    [Fact]
+    public void Install_WithAPageBuiltFromTheAircraft_WritesThatPage()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "built page"));
+        Assert.Equal("built page", File.ReadAllText(InstalledPage));
+        Assert.Contains("\"html_ui/pages/vcockpit/instruments/ini-g6000-du/ini-g6000-du.html\"", File.ReadAllText(Path.Combine(Installed, "layout.json")));
+    }
+
+    // An aircraft update that changed its display page: the package is rebuilt, even at BA's own version.
+    [Fact]
+    public void GetState_WhenTheAircraftsPageChanged_IsOutdated()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "page of 1.0.3"));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Outdated, Global6000DuBridgePackage.GetState(Community, "page of 1.0.4"));
+    }
+
+    [Fact]
+    public void GetState_WithTheSamePage_InOtherLineEndings_IsCurrent()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "a\r\nb"));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Current, Global6000DuBridgePackage.GetState(Community, "a\nb"));
+    }
+
+    // The aircraft's files not found (streamed, moved): the version alone decides, as before.
+    [Fact]
+    public void GetState_WithNoPageToCompare_GoesByVersion()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "page"));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Current, Global6000DuBridgePackage.GetState(Community, null));
+    }
+
+    // An earlier install whose clean-up failed (a file held open) left its old copy beside Community.
+    [Fact]
+    public void CleanUpLeftovers_RemovesAnOldCopyBesideCommunity()
+    {
+        string old = Path.Combine(_root, Global6000DuBridgePackage.FolderName + ".msfsba-old");
+        Directory.CreateDirectory(Path.Combine(old, "html_ui"));
+        File.WriteAllText(Path.Combine(old, "html_ui", "x.html"), "x");
+        Global6000DuBridgePackage.CleanUpLeftovers(Community);
+        Assert.False(Directory.Exists(old));
+    }
+
     // MSFS loads every folder in Community that holds a manifest and a layout: a staging or backup copy
     // there would be a second package. Nothing but the package itself is ever left in Community.
     [Fact]

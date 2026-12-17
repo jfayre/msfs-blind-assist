@@ -7,9 +7,10 @@ namespace MSFSBlindAssist.Patching
 {
     /// <summary>
     /// BA's display reader package for the iniBuilds Global 6000 (docs/global-6000.md, "The FMS window").
-    /// The Global's display units run ini-g6000-du.js, which the Coherent debugger does not reliably
-    /// list; this Community package overrides the display's HTML with iniBuilds' own template plus one
-    /// script, BA's loader, which answers over the aircraft's synced EventBus. The loader holds no reader
+    /// The Global's display units run ini-g6000-du.js, which the Coherent debugger does not list (still
+    /// so on aircraft 1.0.3); this Community package overrides the display's HTML with iniBuilds' own
+    /// page, read from the installed aircraft (<see cref="Global6000DuTemplate"/>), plus one script, BA's
+    /// loader, which answers over the aircraft's synced EventBus. The loader holds no reader
     /// logic: BA sends the FMS reader over the bus, so only a loader change needs a new
     /// <see cref="Version"/> (and the simulator restart that loading a package takes).
     /// The files ship in BA's output under Resources\G6000DuBridge.
@@ -25,8 +26,16 @@ namespace MSFSBlindAssist.Patching
         /// <summary>The package as shipped with BA.</summary>
         public static string SourceDirectory => Path.Combine(AppContext.BaseDirectory, "Resources", "G6000DuBridge");
 
-        /// <summary>Missing, an older version (the prototype has no version file), or this one.</summary>
-        public static PackageState GetState(string communityPath)
+        /// <summary>The display page inside the package, over the aircraft's own.</summary>
+        public static readonly string PageRelativePath =
+            Path.Combine("html_ui", "pages", "vcockpit", "instruments", "ini-g6000-du", "ini-g6000-du.html");
+
+        /// <summary>
+        /// Missing, an older version (the prototype has no version file), or this one. With
+        /// <paramref name="expectedPage"/> (<see cref="Global6000DuTemplate.BuildPage"/>), a package whose
+        /// display page differs from it is Outdated too: the aircraft was updated since the install.
+        /// </summary>
+        public static PackageState GetState(string communityPath, string? expectedPage = null)
         {
             string dir = Path.Combine(communityPath, FolderName);
             if (!Directory.Exists(dir)) return PackageState.Missing;
@@ -35,10 +44,33 @@ namespace MSFSBlindAssist.Patching
                 string file = Path.Combine(dir, VersionFileName);
                 if (File.Exists(file) && int.TryParse(File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out int v) && v >= Version)
-                    return PackageState.Current;
+                {
+                    if (expectedPage == null) return PackageState.Current;
+                    string page = Path.Combine(dir, PageRelativePath);
+                    if (File.Exists(page) && SamePage(File.ReadAllText(page), expectedPage)) return PackageState.Current;
+                    Log.Info("Patching", "The Global's display page changed since BA's display package was installed.");
+                }
             }
-            catch (Exception ex) { Log.Debug("Patching", $"Global 6000 display package version unreadable: {ex.Message}"); }
+            catch (Exception ex) { Log.Debug("Patching", $"Global 6000 display package unreadable: {ex.Message}"); }
             return PackageState.Outdated;
+        }
+
+        private static bool SamePage(string a, string b)
+            => string.Equals(a.Replace("\r\n", "\n").TrimEnd(), b.Replace("\r\n", "\n").TrimEnd(), StringComparison.Ordinal);
+
+        /// <summary>
+        /// Removes a staging or old copy left beside the Community folder by an install whose clean-up
+        /// failed (a file held open). Best effort; they are outside Community, so the simulator never loads them.
+        /// </summary>
+        public static void CleanUpLeftovers(string communityPath)
+        {
+            string aside = Path.GetDirectoryName(Path.GetFullPath(communityPath).TrimEnd('\\', '/')) ?? communityPath;
+            foreach (string suffix in new[] { ".msfsba-old", ".msfsba-new" })
+            {
+                string dir = Path.Combine(aside, FolderName + suffix);
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+                catch (Exception ex) { Log.Debug("Patching", $"Could not remove {dir}: {ex.Message}"); }
+            }
         }
 
         /// <summary>
@@ -47,8 +79,10 @@ namespace MSFSBlindAssist.Patching
         /// BESIDE the Community folder (same drive, so each step is a rename; never inside it, where MSFS
         /// would load a leftover as a second package). The old copy is renamed away, never deleted in
         /// place: a file held open fails the rename cleanly and leaves the old package whole.
+        /// <paramref name="page"/>, the display page built from the installed aircraft, replaces the
+        /// shipped copy; null keeps the shipped copy.
         /// </summary>
-        public static bool Install(string communityPath, string sourceDir)
+        public static bool Install(string communityPath, string sourceDir, string? page = null)
         {
             if (!Directory.Exists(sourceDir)) return false;
             string target = Path.Combine(communityPath, FolderName);
@@ -61,6 +95,12 @@ namespace MSFSBlindAssist.Patching
                 if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
                 if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
                 CopyTree(sourceDir, staging);
+                if (page != null)
+                {
+                    string pagePath = Path.Combine(staging, PageRelativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(pagePath)!);
+                    File.WriteAllText(pagePath, page, new UTF8Encoding(false));
+                }
                 File.WriteAllText(Path.Combine(staging, "layout.json"), BuildLayout(staging), new UTF8Encoding(false));
                 if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
                 Directory.Move(staging, target);
