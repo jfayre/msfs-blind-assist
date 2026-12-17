@@ -61,12 +61,15 @@ public partial class MainForm
     private string? global6000FmsReaderSource;
     // The EMS reader the same relay sends EMS 1; empty when it cannot be read, so the FMS still works.
     private string? global6000EmsReaderSource;
+    // The EMS window over the EMS relay, which shares the FMS relay client's socket (DBG-9).
+    private CoherentRelayChannel? global6000EmsChannel;
+    private Forms.Global6000.Global6000EmsForm? global6000EmsForm;
     // Set once BA installed the display package in this run: the simulator loads it only on its next
     // start, so until the display answers the window says to restart.
     private bool global6000FmsPackageInstalled;
 
     internal const string Global6000FmsOffer =
-        "BA needs to add a small display reader to the simulator for the Global's FMS. Install it now? "
+        "BA needs to add a small display reader to the simulator for the Global's FMS and EMS. Install it now? "
         + "The simulator must be restarted once afterwards.";
 
     internal const string Global6000FmsRefreshOffer =
@@ -83,11 +86,62 @@ public partial class MainForm
         if (currentAircraft is not IniBuildsGlobal6000Definition) return;
         hotkeyManager.ExitInputHotkeyMode();
 
+        var client = EnsureGlobal6000Relay("Global FMS", "press Shift+M again");
+        if (client == null) return;
+        var form = global6000FmsForm;
+        if (form == null || form.IsDisposed)
+        {
+            form = new Forms.Global6000.Global6000FmsForm(client, announcer);
+            global6000FmsForm = form;
+            var f = form;
+            f.VisibleChanged += (_, _) => coherentGlobal6000Fms?.SetActive(!f.IsDisposed && f.Visible);
+        }
+        client.SetActive(true);
+        form.ShowForm();
+    }
+
+    /// <summary>
+    /// The Global windows list's EMS window: the captain's EMS (unit 1), read through the EMS relay the FMS
+    /// relay's script builds in the same view (docs/global-6000.md, "The EMS window").
+    /// </summary>
+    public void ShowGlobal6000EmsDialog()
+    {
+        if (currentAircraft is not IniBuildsGlobal6000Definition) return;
+        hotkeyManager.ExitInputHotkeyMode();
+
+        var client = EnsureGlobal6000Relay("Global EMS", "open the EMS window again");
+        if (client == null) return;
+        var channel = global6000EmsChannel;
+        if (channel == null)
+        {
+            channel = client.CreateChannel("__MSFSBA_G6000_EMS");
+            global6000EmsChannel = channel;
+            channel.Start();
+        }
+        var form = global6000EmsForm;
+        if (form == null || form.IsDisposed)
+        {
+            form = new Forms.Global6000.Global6000EmsForm(channel, announcer);
+            global6000EmsForm = form;
+            var f = form;
+            f.VisibleChanged += (_, _) => global6000EmsChannel?.SetActive(!f.IsDisposed && f.Visible);
+        }
+        channel.SetActive(true);
+        form.ShowForm();
+    }
+
+    /// <summary>
+    /// The relay both Global display windows read through: offers BA's display package when it is missing or
+    /// older than this BA's, reads the readers, and starts the client (its socket stays warm while its own
+    /// window is hidden). Null when the window cannot open.
+    /// </summary>
+    private CoherentPmdgEfbClient? EnsureGlobal6000Relay(string caption, string reopen)
+    {
         string? community = Patching.Global6000DuBridgePackage.FindCommunityFolder();
         if (community == null)
         {
             announcer.AnnounceImmediate("Could not find the simulator's Community folder.");
-            return;
+            return null;
         }
         Patching.Global6000DuBridgePackage.CleanUpLeftovers(community);
         // The display and EMS pages are built from the installed aircraft each time, so an aircraft update
@@ -98,18 +152,18 @@ public partial class MainForm
         if (state != Patching.Global6000DuBridgePackage.PackageState.Current && !global6000FmsPackageInstalled)
         {
             string offer = state == Patching.Global6000DuBridgePackage.PackageState.Missing ? Global6000FmsOffer : Global6000FmsRefreshOffer;
-            var answer = MessageBox.Show(this, offer, "Global FMS", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer != DialogResult.Yes) return;
+            var answer = MessageBox.Show(this, offer, caption, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return null;
             if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory, page, emsPage))
             {
-                MessageBox.Show(this, "Could not install the display reader. The debug log says why.", "Global FMS",
+                MessageBox.Show(this, "Could not install the display reader. The debug log says why.", caption,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                return null;
             }
             global6000FmsPackageInstalled = true;
             // The client reads the package state at each install of its relay: start it afresh.
             DisposeGlobal6000Fms();
-            MessageBox.Show(this, "Installed. Restart the simulator, then press Shift+M again.", "Global FMS",
+            MessageBox.Show(this, $"Installed. Restart the simulator, then {reopen}.", caption,
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
@@ -119,8 +173,8 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Utils.Logging.Log.Warn("Global6000", $"Could not read the FMS reader: {ex.Message}");
-                announcer.AnnounceImmediate("Global FMS not available.");
-                return;
+                announcer.AnnounceImmediate($"{caption} not available.");
+                return null;
             }
         }
 
@@ -147,22 +201,20 @@ public partial class MainForm
                     ? Patching.Global6000DuBridgePackage.PackageState.Outdated
                     : Patching.Global6000DuBridgePackage.GetState(community, page, emsPage));
             coherentGlobal6000Fms = client;
+            // Polls only while the FMS window shows; the socket and the relays stay installed meanwhile.
+            client.SetActive(false);
             client.Start();
         }
-        var form = global6000FmsForm;
-        if (form == null || form.IsDisposed)
-        {
-            form = new Forms.Global6000.Global6000FmsForm(client, announcer);
-            global6000FmsForm = form;
-            var f = form;
-            f.VisibleChanged += (_, _) => coherentGlobal6000Fms?.SetActive(!f.IsDisposed && f.Visible);
-        }
-        client.SetActive(true);
-        form.ShowForm();
+        return client;
     }
 
+    /// <summary>Both Global display windows, then the EMS channel, then the relay client they share.</summary>
     private void DisposeGlobal6000Fms()
     {
+        if (global6000EmsForm is { IsDisposed: false } emsForm) emsForm.Dispose();
+        global6000EmsForm = null;
+        global6000EmsChannel?.Dispose();
+        global6000EmsChannel = null;
         if (global6000FmsForm is { IsDisposed: false } form) form.Dispose();
         global6000FmsForm = null;
         if (coherentGlobal6000Fms is { } client)
