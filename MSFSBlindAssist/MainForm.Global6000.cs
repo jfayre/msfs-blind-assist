@@ -88,16 +88,17 @@ public partial class MainForm
             return;
         }
         Patching.Global6000DuBridgePackage.CleanUpLeftovers(community);
-        // The display page is built from the installed aircraft each time, so an aircraft update that
-        // changed it shows as an outdated package (null: the aircraft's files were not found).
+        // The display and EMS pages are built from the installed aircraft each time, so an aircraft update
+        // that changed one shows as an outdated package (null: the aircraft's files were not found).
         string? page = Patching.Global6000DuTemplate.BuildPage(community);
-        var state = Patching.Global6000DuBridgePackage.GetState(community, page);
+        string? emsPage = Patching.Global6000DuTemplate.BuildEmsPage(community);
+        var state = Patching.Global6000DuBridgePackage.GetState(community, page, emsPage);
         if (state != Patching.Global6000DuBridgePackage.PackageState.Current && !global6000FmsPackageInstalled)
         {
             string offer = state == Patching.Global6000DuBridgePackage.PackageState.Missing ? Global6000FmsOffer : Global6000FmsRefreshOffer;
             var answer = MessageBox.Show(this, offer, "Global FMS", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return;
-            if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory, page))
+            if (!Patching.Global6000DuBridgePackage.Install(community, Patching.Global6000DuBridgePackage.SourceDirectory, page, emsPage))
             {
                 MessageBox.Show(this, "Could not install the display reader. The debug log says why.", "Global FMS",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -130,7 +131,7 @@ public partial class MainForm
                 () => reader,
                 () => global6000FmsPackageInstalled
                     ? Patching.Global6000DuBridgePackage.PackageState.Outdated
-                    : Patching.Global6000DuBridgePackage.GetState(community, page));
+                    : Patching.Global6000DuBridgePackage.GetState(community, page, emsPage));
             coherentGlobal6000Fms = client;
             client.Start();
         }
