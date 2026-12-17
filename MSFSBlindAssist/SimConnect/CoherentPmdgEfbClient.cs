@@ -156,14 +156,17 @@ namespace MSFSBlindAssist.SimConnect
         /// reaches the display's loader over the aircraft's bus. Its view is the one <see cref="PickFmsView"/>
         /// gives: never the CAS reader's (<paramref name="casPageId"/>, DBG-9) and never an EFB. Before each
         /// install the relay is given the reader to send (<paramref name="readerSource"/>) and the display
-        /// package's state on disk, which words its alert when the display never answers.
+        /// package's state on disk, which words its alert when the display never answers. The same script
+        /// also builds the EMS relay (<c>__MSFSBA_G6000_EMS</c>), sent <paramref name="emsReaderSource"/>;
+        /// it is read through <c>CreateChannel</c> on this client's socket (DBG-9).
         /// </summary>
         public static CoherentPmdgEfbClient ForGlobal6000Fms(Func<int?> casPageId, Func<string> readerSource,
+            Func<string> emsReaderSource,
             Func<MSFSBlindAssist.Patching.Global6000DuBridgePackage.PackageState> packageState)
             => new("INI_G6000_", "coherent-g6000-fms-agent.js", "__MSFSBA_G6000_FMS", side: null)
             {
                 _pagePicker = views => PickFmsView(views, casPageId()),
-                _prelude = () => Global6000FmsPrelude(readerSource(), packageState()),
+                _prelude = () => Global6000FmsPrelude(readerSource(), emsReaderSource(), packageState()),
             };
 
         /// <summary>The views the FMS relay may take, in order: the CAS reader's list with its first two
@@ -186,11 +189,12 @@ namespace MSFSBlindAssist.SimConnect
             return null;
         }
 
-        /// <summary>What the FMS relay reads when it installs: the reader it sends the display, and the
-        /// package state its alert words.</summary>
-        internal static string Global6000FmsPrelude(string readerSource,
+        /// <summary>What the relays read when they install: the readers they send the display and the EMS,
+        /// and the package state their alerts word.</summary>
+        internal static string Global6000FmsPrelude(string readerSource, string emsReaderSource,
             MSFSBlindAssist.Patching.Global6000DuBridgePackage.PackageState state)
             => $"window.__MSFSBA_G6000_FMS_READER_SRC = {JsonSerializer.Serialize(readerSource)};\n"
+             + $"window.__MSFSBA_G6000_EMS_READER_SRC = {JsonSerializer.Serialize(emsReaderSource)};\n"
              + $"window.__MSFSBA_G6000_FMS_PACKAGE = {JsonSerializer.Serialize(state.ToString())};\n";
 
         /// <summary>When set, picks the view from the sim's whole page list instead of the title needle.</summary>

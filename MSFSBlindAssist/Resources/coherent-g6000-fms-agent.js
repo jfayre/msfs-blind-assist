@@ -11,21 +11,37 @@
 // client. Its scrape is ONE POLL BEHIND by design: it returns display 4's latest answer and asks for
 // the next. Docs: docs/global-6000.md, "The FMS window".
 //
+// The same factory builds a second relay, window.__MSFSBA_G6000_EMS, for EMS unit 1 (the captain's
+// EMS): its loader answers on msfsba_ems_hello / _req / _resp, and it gets BA's EMS reader
+// (coherent-g6000-ems-reader.js, window.__MSFSBA_G6000_EMS_READER_SRC). Both share this view's socket
+// (DBG-9); docs/global-6000.md, "The EMS window".
+//
 // ES5 ONLY. Coherent GT is Chromium 49: var (no const/let), no arrow functions, no template
 // literals, no String.includes / Array.from / Object.assign. Use indexOf and plain loops.
 (function () {
   var MARKER = 'MSFSBA_G6000_FMS_INSTALLED';
-  var old = window.__MSFSBA_G6000_FMS;
+  var FMS = {
+    global: '__MSFSBA_G6000_FMS', topic: 'msfsba_du_', display: 4, src: '__MSFSBA_G6000_FMS_READER_SRC', reqPrefix: 'f',
+    reading: 'Reading the pedestal display.', silent: 'The pedestal display is not answering.', refusals: {}
+  };
+  var EMS = {
+    global: '__MSFSBA_G6000_EMS', topic: 'msfsba_ems_', display: 1, src: '__MSFSBA_G6000_EMS_READER_SRC', reqPrefix: 'e',
+    reading: 'Reading the EMS.', silent: 'The EMS is not answering.',
+    refusals: { 'off': 'EMS off.', 'unavailable': 'That key is not on this EMS.' }
+  };
+
+  function make(cfg) {
+  var old = window[cfg.global];
   if (old && old._subs) {
     for (var o = 0; o < old._subs.length; o++) { try { old._subs[o].destroy(); } catch (e) { } }
   }
 
   var A = {};
-  A.DISPLAY = 4;                  // the pedestal display
+  A.DISPLAY = cfg.display;        // the pedestal display (FMS) or the EMS unit
   A.SILENT_MS = 6000;             // a display unheard this long is not answering
   A.RESEND_MS = 2500;             // a read or install lost on the bus is asked again
   A.NOTICE_MS = 3000;             // how long a refused press's alert stays on the list
-  A.source = String(window.__MSFSBA_G6000_FMS_READER_SRC || '');
+  A.source = String(window[cfg.src] || '');
   A.version = (function () { var m = /version\s*:\s*(\d+)/.exec(A.source); return m ? parseInt(m[1], 10) : 0; })();
   A.pkg = String(window.__MSFSBA_G6000_FMS_PACKAGE || 'Current');
   A.startedAt = Date.now();
@@ -58,9 +74,9 @@
   A.bus = A.findBus();
 
   A.send = function (op, arg, kind) {
-    var id = 'f' + (++A.seq) + '-' + Date.now();
+    var id = cfg.reqPrefix + (++A.seq) + '-' + Date.now();
     A.pending[id] = { kind: kind, at: Date.now() };
-    A.bus.getPublisher().pub('msfsba_du_req', { to: A.uid, reqId: id, op: op, arg: arg }, true, false);
+    A.bus.getPublisher().pub(cfg.topic + 'req', { to: A.uid, reqId: id, op: op, arg: arg }, true, false);
     return id;
   };
 
@@ -94,6 +110,7 @@
     'empty': 'Type a value first.',
     'failed': 'The press did not reach the display.'
   };
+  for (var rk in cfg.refusals) if (cfg.refusals.hasOwnProperty(rk)) A.REFUSALS[rk] = cfg.refusals[rk];
 
   // The pedestal display: the latest to say hello as display 4, heard within SILENT_MS.
   A.display = function () {
@@ -114,8 +131,8 @@
   A.only = function (el) { return JSON.stringify({ ok: true, page: '', elements: [el] }); };
 
   A.noDisplay = function () {
-    if (!A.everHeard && Date.now() - A.startedAt < A.SILENT_MS) return A.only(A.line(900001, 'static', 'Reading the pedestal display.'));
-    var t = 'The pedestal display is not answering.';
+    if (!A.everHeard && Date.now() - A.startedAt < A.SILENT_MS) return A.only(A.line(900001, 'static', cfg.reading));
+    var t = cfg.silent;
     if (!A.everHeard && A.pkg === 'Missing') t = 'BA\'s display reader is not installed.';
     else if (!A.everHeard && A.pkg === 'Outdated') t = 'Restart the simulator to finish installing BA\'s display reader.';
     return A.only(A.line(900002, 'alert', t));
@@ -169,7 +186,7 @@
       A.scrapeReq = A.send('call', { fn: 'scrape', args: [] }, 'scrape');
     }
 
-    if (out === null) out = A.lastFull ? JSON.stringify({ ok: true, unchanged: true }) : A.only(A.line(900001, 'static', 'Reading the pedestal display.'));
+    if (out === null) out = A.lastFull ? JSON.stringify({ ok: true, unchanged: true }) : A.only(A.line(900001, 'static', cfg.reading));
     return A.withNotice(out);
   };
 
@@ -186,12 +203,17 @@
   A.deleteValue = function (idx) { return A.call('deleteValue', [idx]); };
   A.pressKey = function (name) { return A.call('pressKey', [String(name)]); };
 
-  if (!A.bus) return 'MSFSBA_G6000_FMS_NO_BUS';
+  if (!A.bus) return false;
   try {
     var sub = A.bus.getSubscriber();
-    A._subs.push(sub.on('msfsba_du_hello').handle(A.onHello));
-    A._subs.push(sub.on('msfsba_du_resp').handle(A.onResp));
-  } catch (e) { return 'MSFSBA_G6000_FMS_NO_BUS'; }
-  window.__MSFSBA_G6000_FMS = A;
+    A._subs.push(sub.on(cfg.topic + 'hello').handle(A.onHello));
+    A._subs.push(sub.on(cfg.topic + 'resp').handle(A.onResp));
+  } catch (e) { return false; }
+  window[cfg.global] = A;
+  return true;
+  }
+
+  if (!make(FMS)) return 'MSFSBA_G6000_FMS_NO_BUS';
+  make(EMS);
   return MARKER;
 })();

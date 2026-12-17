@@ -48,15 +48,24 @@ public class Global6000FmsClientTests
     [Fact]
     public void Prelude_CarriesTheReaderAndThePackageState()
     {
-        string js = CoherentPmdgEfbClient.Global6000FmsPrelude("({version: 1, x: \"a'b\"})", Global6000DuBridgePackage.PackageState.Outdated);
+        string js = CoherentPmdgEfbClient.Global6000FmsPrelude("({version: 1, x: \"a'b\"})", "", Global6000DuBridgePackage.PackageState.Outdated);
         Assert.Contains("window.__MSFSBA_G6000_FMS_READER_SRC = \"({version: 1, x: \\u0022a\\u0027b\\u0022})\";", js);
         Assert.Contains("window.__MSFSBA_G6000_FMS_PACKAGE = \"Outdated\";", js);
+    }
+
+    // The relay script serves the EMS too: the prelude hands it the EMS reader beside the FMS one.
+    [Fact]
+    public void Prelude_SetsBothReaders()
+    {
+        string js = CoherentPmdgEfbClient.Global6000FmsPrelude("({version: 3})", "({version: 1, ems: \"x\"})", Global6000DuBridgePackage.PackageState.Current);
+        Assert.Contains("window.__MSFSBA_G6000_FMS_READER_SRC = \"({version: 3})\";", js);
+        Assert.Contains("window.__MSFSBA_G6000_EMS_READER_SRC = \"({version: 1, ems: \\u0022x\\u0022})\";", js);
     }
 
     [Fact]
     public void Factory_UsesTheRelayScriptAndTheFmsGlobal()
     {
-        var c = CoherentPmdgEfbClient.ForGlobal6000Fms(() => 1, () => "", () => Global6000DuBridgePackage.PackageState.Current);
+        var c = CoherentPmdgEfbClient.ForGlobal6000Fms(() => 1, () => "", () => "", () => Global6000DuBridgePackage.PackageState.Current);
         Assert.Equal("coherent-g6000-fms-agent.js", c.AgentFile);
         c.Dispose();
     }

@@ -59,6 +59,8 @@ public partial class MainForm
     private CoherentPmdgEfbClient? coherentGlobal6000Fms;
     private Forms.Global6000.Global6000FmsForm? global6000FmsForm;
     private string? global6000FmsReaderSource;
+    // The EMS reader the same relay sends EMS 1; empty when it cannot be read, so the FMS still works.
+    private string? global6000EmsReaderSource;
     // Set once BA installed the display package in this run: the simulator loads it only on its next
     // start, so until the display answers the window says to restart.
     private bool global6000FmsPackageInstalled;
@@ -122,13 +124,25 @@ public partial class MainForm
             }
         }
 
+        if (global6000EmsReaderSource == null)
+        {
+            try { global6000EmsReaderSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "coherent-g6000-ems-reader.js")); }
+            catch (Exception ex)
+            {
+                Utils.Logging.Log.Warn("Global6000", $"Could not read the EMS reader: {ex.Message}");
+                global6000EmsReaderSource = "";
+            }
+        }
+
         var client = coherentGlobal6000Fms;
         if (client == null)
         {
             string reader = global6000FmsReaderSource;
+            string emsReader = global6000EmsReaderSource;
             client = CoherentPmdgEfbClient.ForGlobal6000Fms(
                 () => global6000CasClient?.CurrentPageId,
                 () => reader,
+                () => emsReader,
                 () => global6000FmsPackageInstalled
                     ? Patching.Global6000DuBridgePackage.PackageState.Outdated
                     : Patching.Global6000DuBridgePackage.GetState(community, page, emsPage));
