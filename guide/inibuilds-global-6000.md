@@ -181,7 +181,7 @@ The buttons below the scratchpad, with their keys, work from anywhere in the win
 
 - **Alt+E**: EXEC. **Alt+C**: CNCL.
 - **Alt+D**: DIR. **Alt+A**: DEP/ARR. **Alt+R**: ROUTE. **Alt+F**: FMS. **Alt+M**: MSG. **Alt+I**: IDX.
-- **Page Down** and **Page Up**, or **Ctrl+Down** and **Ctrl+Up**: NEXT and PREV.
+- **Page Down** and **Page Up**, or **Ctrl+Down** and **Ctrl+Up**: the next and previous page of a page with several, such as *"Page 1 of 2"*. BA presses the page-turn button beside the page number, which goes round in a circle, so Page Down on the last page goes back to the first. On a page with only one, they press NEXT and PREV on the keypad.
 - **Alt+S**: the scratchpad. **F5**: re-read the page.
 
 ### Loading a Flight Plan from SimBrief {#g6k-fms-simbrief}

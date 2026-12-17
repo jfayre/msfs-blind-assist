@@ -36,7 +36,7 @@ const texts = els => els.map(e => e.text);
 
 test('the reader reports its version and its functions', () => {
   const s = load('init');
-  assert.strictEqual(s.R.version, 2);
+  assert.strictEqual(s.R.version, 3);
   ['scrape', 'clickElement', 'setValue', 'deleteValue'].forEach(f => assert.strictEqual(typeof s.R[f], 'function'));
 });
 
@@ -556,6 +556,35 @@ test('a keypad key goes to the keypad of the seat the display follows', () => {
   const foEvents = withSimVar(fo);
   fo.R.pressKey('ROUTE');
   assert.deepStrictEqual(foEvents, ['H:Global_MKP_2_ROUTE']);
+});
+
+// Measured 2026-12-16 on aircraft 1.0.3: the keypad's NEXT (H:Global_MKP_1_NEXT or _2_) no longer turns
+// FPLN SETUP's pages. Every page with sheets registers its turning on the button beside the page number.
+function pagerClicks(s) {
+  const btn = s.d.querySelectorAll('.submenu-fms__pagination')[0].querySelector('.paginator-field__dsk-btn');
+  return s.clicks.filter(c => c.el === btn || btn.contains(c.el)).length;
+}
+
+test('NEXT on a page with sheets presses the page-turn button, never the keypad', () => {
+  const s = load('dep-perf-popup');
+  const events = withSimVar(s);
+  assert.strictEqual(s.R.pressKey('NEXT'), 'ok');
+  assert.strictEqual(pagerClicks(s), 1);
+  assert.deepStrictEqual(events, []);
+});
+
+// The button cycles forward and wraps: PREV is the rest of the way round.
+test('PREV turns back by cycling the rest of the way round', () => {
+  const three = load('dep-perf-popup', d => {
+    d.querySelectorAll('.submenu-fms__pagination')[0].querySelector('.submenu-fms__pagination-total-value').textContent = '3';
+  });
+  withSimVar(three);
+  assert.strictEqual(three.R.pressKey('PREV'), 'ok');
+  assert.strictEqual(pagerClicks(three), 2);
+  const two = load('dep-perf-popup');
+  withSimVar(two);
+  two.R.pressKey('PREV');
+  assert.strictEqual(pagerClicks(two), 1);
 });
 
 test('EXEC with its page key hidden uses the keypad', () => {

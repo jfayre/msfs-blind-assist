@@ -16,7 +16,7 @@
 //   pressKey(name)       -> 'ok' | 'unavailable' | 'no such key' | 'failed' (the window's keypad keys)
 // Element: {idx, text, value, controlType, kind, clickable, disabled, key, level, live, options}
 (function () {
-  var R = { version: 2 };
+  var R = { version: 3 };
   R.ATTR = 'data-g6k-fms-idx';
   R.FORCE_FULL_EVERY = 20;
   R._idx = 0;
@@ -451,6 +451,21 @@
   // collect
   // ---------------------------------------------------------------------------------
 
+  // The page's sheets: the shown page field beside the page menu, its number, its total and the button
+  // beside it that turns to the next sheet (wrapping); null when the pane shows none.
+  R.pager = function (pane) {
+    var host = pane.querySelector('.submenu-fms-host') || pane;
+    var pag = host.querySelectorAll('.submenu-fms__pagination');
+    for (var p = 0; p < pag.length; p++) {
+      if (R.isHidden(pag[p])) continue;
+      var total = parseInt(R.textOf(pag[p].querySelector('.submenu-fms__pagination-total-value')), 10);
+      return { current: R.textOf(pag[p].querySelector('.paginator-field .mkp-input-value')),
+               total: isNaN(total) ? 0 : total,
+               button: pag[p].querySelector('.paginator-field__dsk-btn') };
+    }
+    return null;
+  };
+
   R.collect = function (pane) {
     var w = new Walk(pane.querySelector('.fms-page-section.active') || pane);
     var side = R.sideOf(pane);
@@ -485,14 +500,8 @@
       var c = R.readChoice(plan);
       w.add(plan, { controlType: 'select', text: 'Plan', value: c.value, options: c.options, key: 'choice:Plan', role: 'choice' });
     }
-    var pag = host.querySelectorAll('.submenu-fms__pagination');
-    for (var p = 0; p < pag.length; p++) {
-      if (R.isHidden(pag[p])) continue;
-      var total = R.textOf(pag[p].querySelector('.submenu-fms__pagination-total-value'));
-      var cur = pag[p].querySelector('.paginator-field .mkp-input-value');
-      if (total && total !== '1') w.add(null, { kind: 'static', text: 'Page ' + R.textOf(cur) + ' of ' + total, key: 'pages' });
-      break;
-    }
+    var pager = R.pager(pane);
+    if (pager && pager.total > 1) w.add(null, { kind: 'static', text: 'Page ' + pager.current + ' of ' + pager.total, key: 'pages' });
 
     w.node(w.section);
     w.flush();
@@ -675,6 +684,18 @@
         var sec = pane.querySelector('.fms-page-section.active') || pane;
         var sk = sec.querySelector('.fms-page-footer__sk--' + soft);
         if (sk && !R.isHidden(sk) && !R.isDisabled(sk)) { R.click(sk); R._lastSig = null; return 'ok'; }
+      }
+      // NEXT and PREV on a page with sheets press the page-turn button beside the page number (measured
+      // 2026-12-16 on aircraft 1.0.3: the keypad's NEXT no longer turns FPLN SETUP). It cycles forward and
+      // wraps, so PREV is the rest of the way round.
+      if ((name === 'NEXT' || name === 'PREV') && pane) {
+        var pager = R.pager(pane);
+        if (pager && pager.total > 1 && pager.button && !R.isDisabled(pager.button)) {
+          var turns = name === 'NEXT' ? 1 : pager.total - 1;
+          for (var t = 0; t < turns; t++) R.click(pager.button);
+          R._lastSig = null;
+          return 'ok';
+        }
       }
       if (R.KEYPAD_LESS[name]) return 'unavailable';
       if (!window.SimVar || typeof window.SimVar.SetSimVarValue !== 'function') return 'failed';
