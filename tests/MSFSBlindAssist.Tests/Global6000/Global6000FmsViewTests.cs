@@ -45,6 +45,60 @@ public class Global6000FmsViewTests
         Assert.Equal("select", items[1].Type);
     }
 
+    // ---- pop-ups: while one is open, the window shows only it ----
+
+    private static Global6000FmsItem Heading(string text) =>
+        new(0, "", text, "", "", "heading", false, Array.Empty<string>(), "");
+
+    private static Global6000FmsItem Popup(Global6000FmsItem it) => it with { Tag = "popup" };
+
+    private static readonly Global6000FmsItem[] UplinkOverPage =
+    {
+        Alert("NOT IN DATABASE", "alert:message:1"),
+        Popup(Heading("FPLN UPLINK")),
+        Button("Close") with { Tag = "popup-close" },
+        Popup(Static("Pull latest OFP from SimBrief.com")),
+        Popup(Button("SIMBRIEF")),
+        Choice("Page", "FPLN SETUP", "INIT", "FPLN SETUP"),
+        Field("ORIG", "CYWG"),
+        Button("FPLN UPLINK"),
+    };
+
+    [Fact]
+    public void Parse_ReadsTheTag()
+    {
+        var items = Global6000FmsView.Parse(new Dictionary<string, string>
+        {
+            ["items.0.aidx"] = "3", ["items.0.text"] = "FPLN UPLINK", ["items.0.kind"] = "heading", ["items.0.tag"] = "popup",
+            ["items.1.aidx"] = "4", ["items.1.text"] = "ORIG", ["items.1.type"] = "text",
+        });
+        Assert.True(items[0].IsPopup);
+        Assert.False(items[1].IsPopup);
+    }
+
+    [Fact]
+    public void Lines_WithAPopupOpen_ShowOnlyThePopup() =>
+        Assert.Equal(new[] { "FPLN UPLINK", "Close, button", "Pull latest OFP from SimBrief.com", "SIMBRIEF, button" }, Texts(UplinkOverPage));
+
+    [Fact]
+    public void Lines_WithNoPopup_ShowThePage() =>
+        Assert.Equal(new[] { "NOT IN DATABASE", "Page: FPLN SETUP, combo box, collapsed", "ORIG: CYWG, edit", "FPLN UPLINK, button" },
+            Texts(UplinkOverPage.Where(i => !i.IsPopup)));
+
+    [Fact]
+    public void PopupTitle_IsItsHeading()
+    {
+        Assert.Equal("FPLN UPLINK", Global6000FmsView.PopupTitle(UplinkOverPage));
+        Assert.Null(Global6000FmsView.PopupTitle(UplinkOverPage.Where(i => !i.IsPopup).ToList()));
+    }
+
+    [Fact]
+    public void PopupClose_IsItsCloseKey_OrNoneWithoutOne()
+    {
+        Assert.Equal("Close", Global6000FmsView.PopupClose(UplinkOverPage)?.Text);
+        Assert.Null(Global6000FmsView.PopupClose(new[] { Popup(Heading("INDEX")), Popup(Button("FIX...")) }));
+    }
+
     [Fact]
     public void Field_ReadsNameValueEdit() => Assert.Equal(new[] { "ORIG: CYWG, edit" }, Texts(new[] { Field("ORIG", "CYWG") }));
 

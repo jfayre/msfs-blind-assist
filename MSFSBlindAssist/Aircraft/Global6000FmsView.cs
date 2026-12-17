@@ -12,6 +12,11 @@ public sealed record Global6000FmsItem(int Idx, string Key, string Text, string 
     public bool IsField => Type == "text";
     public bool IsChoice => Type == "select";
     public bool IsButton => Kind == "button";
+
+    /// <summary>The reader's tag: "popup" for a line of an open pop-up, "popup-close" for its Close key.</summary>
+    public string Tag { get; init; } = "";
+    public bool IsPopup => Tag is "popup" or "popup-close";
+    public bool IsPopupClose => Tag == "popup-close";
 }
 
 /// <summary>A line of the window: an item, or one option of an expanded choice (<see cref="Option"/>).</summary>
@@ -46,14 +51,31 @@ public static class Global6000FmsView
             int.TryParse(Get("aidx"), out int idx);
             string opts = Get("options");
             items.Add(new Global6000FmsItem(idx, Get("key"), Get("text"), Get("value"), Get("type"), Get("kind"),
-                Get("disabled") == "true", opts.Length == 0 ? Array.Empty<string>() : opts.Split(OptionSeparator), Get("live")));
+                Get("disabled") == "true", opts.Length == 0 ? Array.Empty<string>() : opts.Split(OptionSeparator), Get("live"))
+                { Tag = Get("tag") });
         }
         return items;
     }
 
-    /// <summary>The window's lines; the choice keyed <paramref name="expandedKey"/> lists its options.</summary>
+    /// <summary>The open pop-up's title (its heading, else its first line), or null with none open.</summary>
+    public static string? PopupTitle(IReadOnlyList<Global6000FmsItem> items)
+    {
+        var popup = items.Where(i => i.IsPopup).ToList();
+        if (popup.Count == 0) return null;
+        return (popup.FirstOrDefault(i => i.Kind == "heading") ?? popup[0]).Text;
+    }
+
+    /// <summary>The open pop-up's Close key, or null when it has none (INDEX) or none is open.</summary>
+    public static Global6000FmsItem? PopupClose(IReadOnlyList<Global6000FmsItem> items)
+        => items.FirstOrDefault(i => i.IsPopupClose);
+
+    /// <summary>
+    /// The window's lines; the choice keyed <paramref name="expandedKey"/> lists its options. While a
+    /// pop-up is open, only its lines: the page under it is hidden as it is on the display.
+    /// </summary>
     public static IReadOnlyList<Global6000FmsLine> Lines(IReadOnlyList<Global6000FmsItem> items, string? expandedKey)
     {
+        if (items.Any(i => i.IsPopup)) items = items.Where(i => i.IsPopup).ToList();
         var lines = new List<Global6000FmsLine>(items.Count);
         for (int i = 0; i < items.Count; i++)
         {

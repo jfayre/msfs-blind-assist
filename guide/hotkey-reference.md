@@ -678,7 +678,7 @@ Ctrl+A rounds the altitude to the nearest 100 feet.
 - **Alt+D** — DIR. **Alt+A** — DEP/ARR. **Alt+R** — ROUTE. **Alt+F** — FMS. **Alt+M** — MSG. **Alt+I** — IDX.
 - **Page Up** and **Page Down**, or **Ctrl+Up** and **Ctrl+Down** — the previous and next page (PREV and NEXT).
 - **Enter** on a display line — press a button, expand a choice or pick its option, or send the scratchpad to a field; on a field with the scratchpad empty, copy its value into the scratchpad.
-- **Escape** — collapse an expanded choice; in the scratchpad, empty it.
+- **Escape** — collapse an expanded choice, else close an open pop-up (IDX for INDEX); in the scratchpad, empty it first.
 - **Delete** — clear the selected field on the FMS. **Backspace** — CLR: the scratchpad first, then the field.
 - **Alt+S** — the scratchpad.
 - **F5** — read the page again.

@@ -163,7 +163,9 @@ The display has one line per item, in the order the pedestal display shows them,
 - A button: *"ACTIVATE SEC, button"*. A control the FMS does not take now ends with *"dimmed"*.
 - Plain text, such as a value the FMS does not let you change: *"DEST2: empty"*.
 
-A page with several sheets says *"Page 1 of 3"*. A pop-up, such as the INDEX list or FPLN UPLINK, comes first, with a **Close** button. The page ends with **Page keys** and the buttons along the bottom of the display (INIT, IDX, MSG and so on).
+A page with several sheets says *"Page 1 of 3"*. The page ends with **Page keys** and the buttons along the bottom of the display (INIT, IDX, MSG and so on).
+
+When a pop-up opens, such as the INDEX list or FPLN UPLINK, the display shows only the pop-up, as the cockpit does, and the cursor goes to its first line, its title. Its **Close** button, or **Escape**, closes it; INDEX has no Close button, and Escape presses IDX to close it. When it closes, the page comes back with the cursor on the line you were on.
 
 ### Pressing, Choosing and Entering {#g6k-fms-entering}
 
@@ -171,7 +173,7 @@ A page with several sheets says *"Page 1 of 3"*. A pop-up, such as the INDEX lis
 - **Enter on a choice** expands it: its options follow as lines, such as *"DRY, option, selected"* and *"WET, option"*, and the cursor goes to the selected one. Enter on an option chooses it and collapses the list; **Escape** collapses it without choosing.
 - **To enter a value**, type it in the scratchpad (**Alt+S** takes you there), go back to the display, move to the field and press **Enter**. BA says what you entered, types it on the FMS keypad and presses the field, as you would in the cockpit. Enter in the scratchpad itself sends the text to the line selected in the display. A choice takes a typed value too, such as WET. Enter on a field with the scratchpad empty copies the field's value into the scratchpad and takes you there, so you can change it and press Enter to send it back.
 - If the FMS refuses an entry, you hear its message, for example *"INVALID ENTRY"* or *"NOT IN DATA BASE"*, and the field keeps its old value.
-- **Delete** clears the selected field: BA arms the FMS's delete key and presses the field. **Backspace** is CLR: it empties the scratchpad first, then clears the field. **Escape** in the scratchpad empties it.
+- **Delete** clears the selected field: BA arms the FMS's delete key and presses the field. **Backspace** is CLR: it empties the scratchpad first, then clears the field. **Escape** in the scratchpad empties it; with the scratchpad already empty, it closes an open pop-up.
 
 ### The Keypad Keys {#g6k-fms-keys}
 

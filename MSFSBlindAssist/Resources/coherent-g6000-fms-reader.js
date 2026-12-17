@@ -16,7 +16,7 @@
 //   pressKey(name)       -> 'ok' | 'unavailable' | 'no such key' | 'failed' (the window's keypad keys)
 // Element: {idx, text, value, controlType, kind, clickable, disabled, key, level, live, options}
 (function () {
-  var R = { version: 1 };
+  var R = { version: 2 };
   R.ATTR = 'data-g6k-fms-idx';
   R.FORCE_FULL_EVERY = 20;
   R._idx = 0;
@@ -457,15 +457,19 @@
     var sp = R._sp[side];
     if (sp && sp.message) w.add(null, { kind: 'alert', live: 'assertive', text: String(sp.message), key: 'alert:message:' + R._spSeq[side] });
 
+    // An open pop-up's lines carry tag 'popup' (its Close key 'popup-close'): the window shows only them.
     var modals = pane.querySelectorAll('.mfw-overlay-root .modal');
     for (var m = 0; m < modals.length; m++) {
       if (R.isHidden(modals[m])) continue;
+      var from = w.els.length;
       var h3 = modals[m].querySelector('.modal__title h3') || modals[m].querySelector('.modal__title');
       if (h3) w.add(h3, { kind: 'heading', level: 2, text: R.textOf(h3) });
       var close = modals[m].querySelector('.modal__title .close-button');
-      if (close) w.button(close);
+      var closeAt = -1;
+      if (close) { closeAt = w.els.length; w.button(close); }
       var body = modals[m].querySelector('.modal__body');
       if (body) { w.node(body); w.flush(); }
+      for (var e = from; e < w.els.length; e++) w.els[e].tag = e === closeAt ? 'popup-close' : 'popup';
     }
 
     var host = pane.querySelector('.submenu-fms-host') || pane;

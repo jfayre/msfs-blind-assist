@@ -36,7 +36,7 @@ const texts = els => els.map(e => e.text);
 
 test('the reader reports its version and its functions', () => {
   const s = load('init');
-  assert.strictEqual(s.R.version, 1);
+  assert.strictEqual(s.R.version, 2);
   ['scrape', 'clickElement', 'setValue', 'deleteValue'].forEach(f => assert.strictEqual(typeof s.R[f], 'function'));
 });
 
@@ -190,6 +190,29 @@ test('a pop-up\'s unlabelled close key reads as Close', () => {
   const t = texts(els);
   assert.ok(t.indexOf('Close') > 0);
   assert.ok(t.indexOf('Pull latest OFP from SimBrief.com') < t.indexOf('SIMBRIEF'));
+});
+
+// The window shows only an open pop-up: each of its lines is tagged, its Close key apart, the page's never.
+test('a pop-up\'s lines are tagged as the pop-up, its Close key as its close', () => {
+  const els = load('uplink-popup').scrape().elements;
+  const t = e => e.tag || '';
+  const close = els.find(e => e.text === 'Close');
+  assert.strictEqual(t(close), 'popup-close');
+  ['FPLN UPLINK', 'Pull current EFB-staged route', 'MSFS EFB', 'SIMBRIEF'].forEach(x =>
+    assert.strictEqual(t(els.find(e => e.text === x)), 'popup', x));
+  const page = els.find(e => e.text === 'Page');
+  assert.strictEqual(t(page), '');
+  assert.ok(els.slice(els.indexOf(page)).every(e => t(e) === ''), 'nothing of the page is tagged');
+});
+
+test('a pop-up with no Close key has no line tagged as its close', () => {
+  const els = load('index-popup').scrape().elements;
+  assert.strictEqual(els[0].tag, 'popup');
+  assert.ok(!els.some(e => e.tag === 'popup-close'));
+});
+
+test('a page with no pop-up has no tagged line', () => {
+  assert.ok(load('init').scrape().elements.every(e => !e.tag));
 });
 
 test('disabledButtonIsNotClicked', () => {

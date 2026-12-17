@@ -38,6 +38,8 @@ public class Global6000FmsForm : Form
     private string? _expandedKey;
     private string? _selectId;          // a line to land on at the next rebuild (a collapsed choice)
     private string _page = "";
+    private string? _popup;             // the open pop-up's title; the window shows only it
+    private string? _beforePopupId;     // the page line to come back to when it closes
     private bool _resetToTop;
     private bool _gotElements;
     private bool _syncingPicker;
@@ -183,11 +185,57 @@ public class Global6000FmsForm : Form
             _resetToTop = true;
             _announcer.Announce(page);
         }
+        bool popupOpened = TrackPopup();
         if (_expandedKey != null && !_items.Any(i => i.Key == _expandedKey && i.IsChoice)) _expandedKey = null;
         foreach (var alert in Global6000FmsView.NewAlerts(_items, _spokenAlerts)) _announcer.Announce(alert);
         SyncPagePicker();
+        int before = _display.SelectedIndex;
         Rebuild();
+        if (popupOpened) FocusPopup(before);
         UpdateStatus();
+    }
+
+    /// <summary>
+    /// Notes a pop-up opening or closing; true when one opened (or another replaced it). Opening, the list
+    /// starts at its top and the page line in use is kept; closing, that line is selected again.
+    /// </summary>
+    private bool TrackPopup()
+    {
+        string? popup = Global6000FmsView.PopupTitle(_items);
+        if (popup == _popup) return false;
+        bool opened = popup != null;
+        if (opened)
+        {
+            if (_popup == null) _beforePopupId = SelectedLine()?.Id;
+            _expandedKey = null;
+            _resetToTop = true;
+        }
+        else
+        {
+            _selectId = _beforePopupId;
+            _beforePopupId = null;
+        }
+        _popup = popup;
+        return opened;
+    }
+
+    // The focus goes to the pop-up's first line, which the screen reader then reads; said aloud only when
+    // it would not be (the window in the background, or the list already on its first line).
+    private void FocusPopup(int indexBefore)
+    {
+        if (ContainsFocus && !_display.Focused) { _display.Focus(); return; }
+        if (!ContainsFocus || indexBefore == 0) _announcer.Announce(_popup!);
+    }
+
+    /// <summary>Closes the open pop-up: its Close key, else IDX for INDEX (which has none); false with none open.</summary>
+    private bool ClosePopup()
+    {
+        if (_popup == null) return false;
+        var close = Global6000FmsView.PopupClose(_items);
+        if (close != null) Send("click_display_element", close.Idx);
+        else if (_popup == "INDEX") PressKey("IDX");
+        else _announcer.Announce("This pop-up has no close button");
+        return true;
     }
 
     private void Rebuild()
@@ -313,6 +361,9 @@ public class Global6000FmsForm : Form
                 var open = _items.FirstOrDefault(i => i.Key == _expandedKey);
                 if (open != null) Collapse(open); else { _expandedKey = null; Rebuild(); }
                 break;
+            case Keys.Escape when _popup != null:
+                ClosePopup();
+                break;
             case Keys.Delete:
                 Clear(line?.Option != null ? null : item);
                 break;
@@ -374,6 +425,7 @@ public class Global6000FmsForm : Form
         else if (e.KeyCode == Keys.Escape)
         {
             if (_scratchpad.Text.Length > 0) { _scratchpad.Text = ""; _announcer.Announce("Scratchpad cleared"); }
+            else if (!ClosePopup()) return;
         }
         else return;
         e.Handled = true;
@@ -383,6 +435,9 @@ public class Global6000FmsForm : Form
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.F5) { _client.EnqueueCommand("get_display_elements"); return true; }
+        // Escape on a keypad button or the page list closes an open pop-up; the display and the scratchpad
+        // handle their own Escape first (collapse a choice, clear the scratchpad).
+        if (keyData == Keys.Escape && !_display.Focused && !_scratchpad.Focused && !_pagePicker.DroppedDown && ClosePopup()) return true;
         if (keyData == (Keys.Alt | Keys.S)) { _scratchpad.Focus(); return true; }
         if (keyData == (Keys.Control | Keys.Up)) keyData = Keys.PageUp;
         else if (keyData == (Keys.Control | Keys.Down)) keyData = Keys.PageDown;
