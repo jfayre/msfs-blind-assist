@@ -145,6 +145,23 @@ public class Global6000DuBridgePackageTests : IDisposable
         Assert.False(Directory.Exists(old));
     }
 
+    // Measured 2026-12-16 on the Store simulator: the old copy's folders were left read-only (and encrypted),
+    // which a plain Directory.Delete refuses with "Access denied".
+    [Fact]
+    public void CleanUpLeftovers_RemovesReadOnlyFoldersAndFiles()
+    {
+        string old = Path.Combine(_root, Global6000DuBridgePackage.FolderName + ".msfsba-old");
+        string inner = Path.Combine(old, "html_ui", "pages", "ini-g6000-du");
+        Directory.CreateDirectory(inner);
+        string file = Path.Combine(inner, "x.html");
+        File.WriteAllText(file, "x");
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        foreach (string d in new[] { inner, Path.GetDirectoryName(inner)!, old })
+            new DirectoryInfo(d).Attributes |= FileAttributes.ReadOnly;
+        Global6000DuBridgePackage.CleanUpLeftovers(Community);
+        Assert.False(Directory.Exists(old));
+    }
+
     // MSFS loads every folder in Community that holds a manifest and a layout: a staging or backup copy
     // there would be a second package. Nothing but the package itself is ever left in Community.
     [Fact]

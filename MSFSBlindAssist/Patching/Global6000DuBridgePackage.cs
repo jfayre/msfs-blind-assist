@@ -68,7 +68,7 @@ namespace MSFSBlindAssist.Patching
             foreach (string suffix in new[] { ".msfsba-old", ".msfsba-new" })
             {
                 string dir = Path.Combine(aside, FolderName + suffix);
-                try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+                try { if (Directory.Exists(dir)) DeleteTree(dir); }
                 catch (Exception ex) { Log.Debug("Patching", $"Could not remove {dir}: {ex.Message}"); }
             }
         }
@@ -92,8 +92,8 @@ namespace MSFSBlindAssist.Patching
             bool movedOld = false;
             try
             {
-                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-                if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+                if (Directory.Exists(staging)) DeleteTree(staging);
+                if (Directory.Exists(backup)) DeleteTree(backup);
                 CopyTree(sourceDir, staging);
                 if (page != null)
                 {
@@ -110,12 +110,24 @@ namespace MSFSBlindAssist.Patching
                 Log.Warn("Patching", $"Could not install the Global 6000 display package: {ex.Message}");
                 try { if (movedOld && !Directory.Exists(target)) Directory.Move(backup, target); }
                 catch (Exception restore) { Log.Warn("Patching", $"Could not put the old Global 6000 display package back: {restore.Message}"); }
-                try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+                try { if (Directory.Exists(staging)) DeleteTree(staging); } catch { }
                 return false;
             }
-            try { if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true); }
+            try { if (Directory.Exists(backup)) DeleteTree(backup); }
             catch (Exception ex) { Log.Debug("Patching", $"Old Global 6000 display package left at {backup}: {ex.Message}"); }
             return true;
+        }
+
+        // The Store simulator's package folders can carry the read-only mark (measured 2026-12-16 on a
+        // leftover copy: every folder read-only and encrypted), which Directory.Delete refuses as "Access
+        // denied". Only ever called on BA's own staging and backup copies, never on the live package.
+        private static void DeleteTree(string dir)
+        {
+            var root = new DirectoryInfo(dir);
+            foreach (var entry in root.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+                if ((entry.Attributes & FileAttributes.ReadOnly) != 0) entry.Attributes &= ~FileAttributes.ReadOnly;
+            if ((root.Attributes & FileAttributes.ReadOnly) != 0) root.Attributes &= ~FileAttributes.ReadOnly;
+            root.Delete(recursive: true);
         }
 
         /// <summary>The MSFS 2024 Community folder (the Global is a 2024 aircraft), or null.</summary>
