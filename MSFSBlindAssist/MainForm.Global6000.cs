@@ -59,7 +59,8 @@ public partial class MainForm
     private CoherentPmdgEfbClient? coherentGlobal6000Fms;
     private Forms.Global6000.Global6000FmsForm? global6000FmsForm;
     private string? global6000FmsReaderSource;
-    // The EMS reader the same relay sends EMS 1; empty when it cannot be read, so the FMS still works.
+    // The EMS reader the same relay sends EMS 1; null until it is read, and left null when it cannot be,
+    // so the FMS still works and the next EMS open tries again (the relay is sent "" meanwhile).
     private string? global6000EmsReaderSource;
     // The EMS window over the EMS relay, which shares the FMS relay client's socket (DBG-9).
     private CoherentRelayChannel? global6000EmsChannel;
@@ -111,6 +112,12 @@ public partial class MainForm
 
         var client = EnsureGlobal6000Relay("Global EMS", "open the EMS window again");
         if (client == null) return;
+        if (string.IsNullOrEmpty(global6000EmsReaderSource))
+        {
+            // Without its reader the EMS relay can only say "Reading the EMS" for ever: say so instead.
+            announcer.AnnounceImmediate("Global EMS not available.");
+            return;
+        }
         var channel = global6000EmsChannel;
         if (channel == null)
         {
@@ -178,13 +185,18 @@ public partial class MainForm
             }
         }
 
+        // A reader read now after an earlier try failed: the running relay was installed without it.
+        bool emsReaderLate = false;
         if (global6000EmsReaderSource == null)
         {
-            try { global6000EmsReaderSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "coherent-g6000-ems-reader.js")); }
+            try
+            {
+                global6000EmsReaderSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "coherent-g6000-ems-reader.js"));
+                emsReaderLate = coherentGlobal6000Fms != null;
+            }
             catch (Exception ex)
             {
                 Utils.Logging.Log.Warn("Global6000", $"Could not read the EMS reader: {ex.Message}");
-                global6000EmsReaderSource = "";
             }
         }
 
@@ -192,11 +204,11 @@ public partial class MainForm
         if (client == null)
         {
             string reader = global6000FmsReaderSource;
-            string emsReader = global6000EmsReaderSource;
             client = CoherentPmdgEfbClient.ForGlobal6000Fms(
                 () => global6000CasClient?.CurrentPageId,
                 () => reader,
-                () => emsReader,
+                // Read at each install of the relay, so a reader read on a later try goes with the next one.
+                () => global6000EmsReaderSource ?? "",
                 () => global6000FmsPackageInstalled
                     ? Patching.Global6000DuBridgePackage.PackageState.Outdated
                     : Patching.Global6000DuBridgePackage.GetState(community, page, emsPage));
@@ -204,6 +216,10 @@ public partial class MainForm
             // Polls only while the FMS window shows; the socket and the relays stay installed meanwhile.
             client.SetActive(false);
             client.Start();
+        }
+        else if (emsReaderLate)
+        {
+            client.RequestReinstall();
         }
         return client;
     }

@@ -355,7 +355,11 @@ namespace MSFSBlindAssist.SimConnect
         /// </summary>
         internal CoherentRelayChannel CreateChannel(string agentGlobal)
             => new CoherentRelayChannel(EvalAsync, agentGlobal, () => _connected && _agentInstalled,
-                                        () => _agentInstalled = false);
+                                        RequestReinstall);
+
+        /// <summary>Installs the prelude and script again on the next loop pass (the socket stays open,
+        /// A380C-2): for the Global's relays, after the EMS reader could be read on a later try.</summary>
+        internal void RequestReinstall() => _agentInstalled = false;
 
         private static string JsStr(string s) => JsonSerializer.Serialize(s);
         private static string JsInt(string s) => int.TryParse(s, out var n) ? n.ToString() : "0";
@@ -721,6 +725,9 @@ namespace MSFSBlindAssist.SimConnect
         /// <item>the agent's reconcile key: the shell keys its node by it;</item>
         /// <item>a dropdown's option list: a list that changes under an unchanged value (a new
         /// airport's runways) would otherwise leave the old choices on screen.</item>
+        /// <item>the tag: the Global EMS reader marks its selected row with it alone, so moving the
+        /// selection between rows changes nothing else (an HTML reader's tag is the element's own name,
+        /// steady for a given element).</item>
         /// </list>
         /// </summary>
         internal static string ElementsSignature(string? page, IReadOnlyList<ScrapeElement> elements)
@@ -732,6 +739,7 @@ namespace MSFSBlindAssist.SimConnect
                   .Append('/').Append(e.kind).Append('/').Append(e.level)
                   .Append('/').Append(e.disabled ? '1' : '0')
                   .Append('/').Append(e.key)
+                  .Append('/').Append(e.tag)
                   .Append('/').Append(e.options is { Count: > 0 } ? string.Join(OptionSeparator, e.options!) : "")
                   .Append('|');
             return sb.ToString();

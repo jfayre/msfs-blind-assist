@@ -221,7 +221,7 @@ With the window closed, BA still says what the FMS tells you:
 
 ## The EMS {#g6k-ems}
 
-The EMS is the electrical management system: the two small screens with keys beside the pilots' knees, which show the circuit breakers and run the system tests. BA reads the Captain's EMS. Press **Input Ctrl+Shift+F** for the **Global windows** list, arrow to **EMS** and press Enter. The EMS window uses the same display reader as the FMS, so if you have never opened the FMS window, it first offers to install it, as described in [Installing the Display Reader](#g6k-fms-install).
+The EMS is the electrical management system: the two small screens with keys beside the pilots' knees, which show the circuit breakers and run the system tests. BA reads the Captain's EMS. Press **Input Ctrl+Shift+F** for the **Global windows** list, arrow to **EMS** and press Enter. The EMS window uses the same display reader as the FMS, so if you have never opened the FMS window, it first offers to install it, as described in [Installing the Display Reader](#g6k-fms-install). If you hear *"Global EMS not available"*, part of BA's own installation is missing: the FMS window still works, and reinstalling BA brings the EMS back.
 
 ### Reading the EMS {#g6k-ems-reading}
 

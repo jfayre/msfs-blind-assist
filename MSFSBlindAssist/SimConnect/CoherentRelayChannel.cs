@@ -12,7 +12,13 @@ namespace MSFSBlindAssist.SimConnect
     /// </summary>
     internal sealed class CoherentRelayChannel : IMcduBridge, IDisposable
     {
-        private const int PollIntervalMs = 600;
+        internal const int PollIntervalMs = 600;
+        // After a press or a refresh request the channel reads at once, then every FastPollIntervalMs for
+        // FastPollWindowMs. The relay's scrape is one poll behind (it returns the answer to the read asked
+        // at the previous poll), so at the slow rate a pressed key's result took 600-1200 ms to reach the
+        // window; at the fast rate it takes two short polls.
+        internal const int FastPollIntervalMs = 100;
+        internal const int FastPollWindowMs = 1500;
 
         private readonly Func<string, Task<string>> _evaluate;
         private readonly string _agentGlobal;
@@ -27,6 +33,9 @@ namespace MSFSBlindAssist.SimConnect
         private bool _forceNextPush = true;
         private Dictionary<string, string>? _lastElementsData;
         private readonly SemaphoreSlim _pollLock = new(1, 1);
+        // Released to end the wait between polls early; holds at most one.
+        private readonly SemaphoreSlim _wake = new(0, 1);
+        private long _fastUntilTicks;
         private CancellationTokenSource? _cts;
 
         public event EventHandler<EFBStateUpdateEventArgs>? StateUpdated;
@@ -80,7 +89,8 @@ namespace MSFSBlindAssist.SimConnect
                 try
                 {
                     await PollOnceAsync();
-                    await Task.Delay(PollIntervalMs, ct);
+                    var fastUntil = new DateTime(Interlocked.Read(ref _fastUntilTicks), DateTimeKind.Utc);
+                    await _wake.WaitAsync(NextDelayMs(DateTime.UtcNow, fastUntil), ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
                 catch (Exception ex)
@@ -135,15 +145,32 @@ namespace MSFSBlindAssist.SimConnect
             finally { _pollLock.Release(); }
         }
 
+        /// <summary>The wait before the next poll: short inside the window a press or refresh opened.</summary>
+        internal static int NextDelayMs(DateTime nowUtc, DateTime fastUntilUtc) =>
+            nowUtc < fastUntilUtc ? FastPollIntervalMs : PollIntervalMs;
+
+        /// <summary>Polls at once, then fast for <see cref="FastPollWindowMs"/>.</summary>
+        internal void Hurry()
+        {
+            Interlocked.Exchange(ref _fastUntilTicks, DateTime.UtcNow.AddMilliseconds(FastPollWindowMs).Ticks);
+            if (_wake.CurrentCount == 0)
+            {
+                try { _wake.Release(); }
+                catch (SemaphoreFullException) { }
+            }
+        }
+
         public void EnqueueCommand(string command, Dictionary<string, string>? payload = null)
         {
-            if (command == "get_display_elements") { _lastElementsHash = ""; _forceNextPush = true; return; }
+            if (command == "get_display_elements") { _lastElementsHash = ""; _forceNextPush = true; Hurry(); return; }
             string? expr = CoherentPmdgEfbClient.CommandExpression(_agentGlobal, command, payload);
             if (expr == null) return;
             _ = Task.Run(async () =>
             {
                 try { await _evaluate(expr); }
                 catch { /* a dropped press self-heals: the pilot hears no change and presses again */ }
+                // After the press is sent, so the next read the relay asks for is queued behind it.
+                Hurry();
             });
         }
 

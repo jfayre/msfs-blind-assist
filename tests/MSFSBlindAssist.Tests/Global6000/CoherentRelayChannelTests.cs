@@ -19,10 +19,14 @@ public class CoherentRelayChannelTests
     {
         public readonly List<string> Evaluated = new();
         public Queue<string> Answers = new();
+        // Locked: a started channel evaluates from its loop and from a press's task.
         public Task<string> Evaluate(string expr)
         {
-            Evaluated.Add(expr);
-            return Task.FromResult(expr.Contains(".scrape()") && Answers.Count > 0 ? Answers.Dequeue() : "");
+            lock (Evaluated)
+            {
+                Evaluated.Add(expr);
+                return Task.FromResult(expr.Contains(".scrape()") && Answers.Count > 0 ? Answers.Dequeue() : "");
+            }
         }
     }
 
@@ -80,6 +84,57 @@ public class CoherentRelayChannelTests
         await ch.PollOnceAsync();
         await ch.PollOnceAsync();                       // the same page in full again is no change either
         Assert.Equal(after, pushes.Count);
+    }
+
+    // The EMS marks its selected row with the tag alone: the same rows with the selection moved.
+    private const string PageSelectionMoved = "{\"ok\":true,\"page\":\"TEST CONTROL\",\"elements\":["
+        + "{\"idx\":1,\"kind\":\"heading\",\"key\":\"title\",\"text\":\"TEST CONTROL\",\"value\":\"\",\"controlType\":\"\",\"clickable\":false,\"disabled\":false,\"level\":0,\"live\":\"\",\"tag\":\"selected\",\"role\":\"\"},"
+        + "{\"idx\":2,\"kind\":\"row\",\"key\":\"row:1\",\"text\":\"FIRE TEST\",\"value\":\"OFF\",\"controlType\":\"\",\"clickable\":true,\"disabled\":false,\"level\":0,\"live\":\"\",\"tag\":\"\",\"role\":\"row\"}]}";
+
+    [Fact]
+    public async Task PollOnce_ASelectionMovedAlone_IsAChange()
+    {
+        var (ch, _, pushes) = Make(Page, PageSelectionMoved);
+        await ch.PollOnceAsync();
+        await ch.PollOnceAsync();
+        var elements = pushes.Where(p => p.Type == "fbw_efb_elements").ToList();
+        Assert.Equal(2, elements.Count);
+        Assert.Equal("", elements[1].Data["items.1.tag"]);
+        Assert.Equal("selected", elements[1].Data["items.0.tag"]);
+    }
+
+    [Fact]
+    public void NextDelay_IsShortOnlyInsideTheFastWindow()
+    {
+        var now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(CoherentRelayChannel.FastPollIntervalMs, CoherentRelayChannel.NextDelayMs(now, now.AddMilliseconds(1)));
+        Assert.Equal(CoherentRelayChannel.PollIntervalMs, CoherentRelayChannel.NextDelayMs(now, now));
+        Assert.Equal(CoherentRelayChannel.PollIntervalMs, CoherentRelayChannel.NextDelayMs(now, DateTime.MinValue));
+        Assert.True(CoherentRelayChannel.FastPollIntervalMs < CoherentRelayChannel.PollIntervalMs);
+    }
+
+    [Fact]
+    public async Task APress_PollsAgainWithoutWaitingTheSlowInterval()
+    {
+        var fake = new Fake { Answers = new Queue<string>(Enumerable.Repeat("{\"ok\":true,\"unchanged\":true}", 100)) };
+        var ch = New(fake.Evaluate, () => true);
+        ch.SetActive(true);
+        int Scrapes() { lock (fake.Evaluated) return fake.Evaluated.Count(e => e.Contains(".scrape()")); }
+        ch.Start();
+        try
+        {
+            for (int i = 0; i < 100 && Scrapes() == 0; i++) await Task.Delay(10);
+            int before = Scrapes();
+            Assert.True(before >= 1);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            ch.EnqueueCommand("press_key", new Dictionary<string, string> { ["value"] = "SYS" });
+            while (Scrapes() == before && sw.ElapsedMilliseconds < 2000) await Task.Delay(5);
+            Assert.True(Scrapes() > before);
+            // The slow wait is 600 ms; a press ends it at once.
+            Assert.True(sw.ElapsedMilliseconds < CoherentRelayChannel.PollIntervalMs - 100,
+                $"the next read came {sw.ElapsedMilliseconds} ms after the press");
+        }
+        finally { ch.Stop(); }
     }
 
     [Fact]

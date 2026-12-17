@@ -128,6 +128,7 @@ public class Global6000EmsForm : Form
             if (e.CloseReason is CloseReason.ApplicationExitCall or CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing)
                 return;
             e.Cancel = true;
+            _readbackId = null;     // a press's read-back ends with the window
             Hide();
             if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow);
         };
@@ -148,7 +149,9 @@ public class Global6000EmsForm : Form
         if (e.Type == StateTypeConnected) { SafeBeginInvoke(UpdateStatus); return; }
         if (e.Type != StateTypeElements) return;
         var data = new Dictionary<string, string>(e.Data);
-        SafeBeginInvoke(() => ApplyElements(data));
+        // A read already in flight when the pilot closed the window still arrives: drop it, or the hidden
+        // window speaks over the one the pilot went back to. Reopening asks for the page afresh (ShowForm).
+        SafeBeginInvoke(() => { if (Visible) ApplyElements(data); });
     }
 
     private void ApplyElements(IReadOnlyDictionary<string, string> data)
