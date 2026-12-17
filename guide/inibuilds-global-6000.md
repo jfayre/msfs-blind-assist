@@ -19,12 +19,13 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 - [The Autopilot Window](#g6k-autopilot)
 - [The EFB](#g6k-efb)
 - [The FMS](#g6k-fms)
+- [The EMS](#g6k-ems)
 - [Hotkeys](#g6k-hotkeys)
 - [What Does Not Work Yet](#g6k-gaps)
 
 </nav>
 
-This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: you have every cockpit switch, the radios, transponder, minimums and weather radar, background announcements, an autopilot window, the aircraft's EFB and the FMS. The other displays come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
+This chapter covers the iniBuilds Global 6000 business jet for Microsoft Flight Simulator 2024. Pick **iniBuilds Global 6000** from the Aircraft menu. Its support is new and comes in stages: you have every cockpit switch, the radios, transponder, minimums and weather radar, background announcements, an autopilot window, the aircraft's EFB, the FMS and the EMS. The other displays come in a later stage; see [What Does Not Work Yet](#g6k-gaps). The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-global6000).
 
 ## Before You Fly {#g6k-before}
 
@@ -72,6 +73,8 @@ A frequency set from outside BA, for example by SayIntentions or vPilot, is anno
 When a switch changes in the cockpit, whether you clicked it in the simulator or the aircraft moved it, BA says its name and new position: *"Beacon: Red"*. A change you make in BA's own panels is not repeated, because your screen reader has already read it.
 
 The autopilot is announced as it changes: the autopilot itself (*"Autopilot: Engaged"*), the flight director, each lateral and vertical mode (*"Heading Mode: On"*), half bank, the side the autopilot is coupled to, and VNAV.
+
+When a system test runs from either EMS, BA says *"Fire test running"* as it starts and *"Fire test ended"* as it ends; the same for the stall, aural warning, lamp and RAT tests. The Monitor Manager row **EMS tests** silences both.
 
 When many switches change at once, for example when you set a panel state from the aircraft's EFB, you hear the first five, then a pause, then one line with the total: *"34 cockpit switches changed"*.
 
@@ -216,6 +219,32 @@ With the window closed, BA still says what the FMS tells you:
 - *"FMS message: "* and the message, when a new one appears, for example *"FMS message: CHECK SPEEDS"*.
 - The scratchpad's reply to an entry, such as *"INVALID ENTRY"*. While the window is open, the window says it instead.
 
+## The EMS {#g6k-ems}
+
+The EMS is the electrical management system: the two small screens with keys beside the pilots' knees, which show the circuit breakers and run the system tests. BA reads the Captain's EMS. Press **Input Ctrl+Shift+F** for the **Global windows** list, arrow to **EMS** and press Enter. The EMS window uses the same display reader as the FMS, so if you have never opened the FMS window, it first offers to install it, as described in [Installing the Display Reader](#g6k-fms-install).
+
+### Reading the EMS {#g6k-ems-reading}
+
+The window shows the EMS screen one row per line, in the screen's own words: *"FIRE TEST: OFF"*, or for a circuit breaker its name, bus and panel and whether it is in: *"FIREX CH A, DC EMER, DCPC: IN"*. A row the EMS has selected ends with *", selected"*. A page with more than one sheet ends with a line such as *"Page 1 of 2"*. When the EMS has no power you hear *"EMS off"*, and while it starts up, *"EMS starting"*.
+
+The six mode keys are buttons in the window and keys anywhere in it:
+
+- **Alt+S**: STAT, the circuit breakers that are out (*"NO CIRCUIT BREAKERS OUT"* when there are none).
+- **Alt+Y**: SYS, the breakers by system. **Alt+B**: BUS, the breakers by electrical bus. Both open a list of systems or buses; press Enter on one to open its page.
+- **Alt+C**: CNTL, switch control (slat and flap reset, stall warning advance, foot warmers and others).
+- **Alt+T**: TEST, the system tests.
+- **Alt+E**: EMER, bus isolation control.
+- **Page Up** and **Page Down**: the previous and next sheet.
+- **F5** reads the screen again, and **Escape** closes the window.
+
+When a key changes the page, BA says the new page's title and sheet, for example *"TEST CONTROL, Page 1 of 2"*.
+
+### Pressing a Row {#g6k-ems-rows}
+
+Each row has a key on its left and one on its right. **Enter** presses the left key, which selects the row, or clears it when it is already selected. **Shift+Enter** presses the right key, which acts on the selected row: it runs a test, pulls or resets a circuit breaker, or switches a control. After either, BA says the row's new state, such as *"FIRE TEST: TEST, selected"*.
+
+To run the **fire test**: press **Alt+T**. The EMS selects FIRE TEST by itself, so press **Shift+Enter** on it. You hear *"Fire test running"*, the fire bells sound, and about 15 seconds later *"Fire test ended"*. For any other test, arrow to it, press Enter to select it, then Shift+Enter. The RAT test is on the second sheet: press Page Down. The stall test works only on the ground.
+
 ## Hotkeys {#g6k-hotkeys}
 
 The Global uses the general hotkeys, with these:
@@ -225,6 +254,7 @@ The Global uses the general hotkeys, with these:
 - **Input Ctrl+J**: the autothrottle, through the thrust lever button.
 - **Input Shift+T** and **Input Ctrl+Shift+T**: the Captain's and the First Officer's EFB.
 - **Input Shift+M**: the FMS window; its own keys are in [The Keypad Keys](#g6k-fms-keys).
+- **Input Ctrl+Shift+F**: the Global windows list, with the FMS and the [EMS](#g6k-ems).
 - **Output Shift+H, Shift+S, Shift+A**: the selected heading, speed and altitude.
 - **Output Alt+E**: the warning and caution messages window.
 
@@ -232,7 +262,7 @@ The Global uses the general hotkeys, with these:
 
 These are still being built:
 
-- **The other displays**: the PFD, the synoptic pages and the engine display. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
+- **The other displays**: the PFD, the synoptic pages, the engine display and the First Officer's EMS. The warning and caution messages are read already; see [Warning and Caution Messages](#g6k-cas).
 - **The audio panels and the tuning panel menus.** The radios, the transponder, the minimums and the weather radar are in [The Tuning Panels](#g6k-tuning).
 - **The armed autopilot modes and the autothrottle mode.** The aircraft shows a glideslope that is armed and one that is captured the same way, so BA calls it *"Glideslope Armed or Captured"*.
 

@@ -102,10 +102,70 @@ public partial class IniBuildsGlobal6000Definition
         GetVariables().TryGetValue(varKey, out var d)
         && (Global6000Radar.IsMirror(d.Name) || d.Name == TransponderModeLvar);
 
+    // ---- EMS tests ("Fire test running", "Fire test ended"; Global6000EmsTests) ----
+
+    internal const string EmsTestActiveKey = "INI_EMS_TEST_ACTIVE";
+    internal const string EmsTestEndedSeqKey = "INI_EMS_TEST_ENDED_SEQ";
+    internal const string EmsTestEndedIdKey = "INI_EMS_TEST_ENDED_ID";
+
+    private readonly Global6000EmsTests _emsTests = new();
+    private double _emsEndedId;
+
+    /// <summary>
+    /// Whether the pilot muted a Ctrl+M row; replaced by tests. Only the EMS test end asks it: it speaks the
+    /// "EMS tests" row's call-out from its own variable, so it is left out of MainForm's mute wrap
+    /// (<see cref="IsMuteWrapExempt"/>, VAR-8) and checks that row itself.
+    /// </summary>
+    internal Func<string, bool> IsMonitorMuted { get; init; } =
+        key => Settings.SettingsManager.Current.Global6000DisabledMonitorVariablesSet.Contains(key);
+
+    public override bool IsMuteWrapExempt(string varName) => varName == EmsTestEndedSeqKey || base.IsMuteWrapExempt(varName);
+
+    /// <summary>The three EMS test variables: one Ctrl+M row, "EMS tests"; the ended counter and id are read
+    /// under it (VAR-9: no rows of their own). All three are batched, and the batch runs in name order, so the
+    /// ended id (…_ENDED_ID) is delivered before the counter (…_ENDED_SEQ) that names it.</summary>
+    private static void AddEmsTestVariables(Dictionary<string, SimVarDefinition> variables)
+    {
+        static SimVarDefinition Ems(string name, string display, bool row) => new()
+        {
+            Name = name,
+            DisplayName = display,
+            Type = SimVarType.LVar,
+            UpdateFrequency = UpdateFrequency.Continuous,
+            IsAnnounced = true,
+            ExcludeFromMonitorManager = !row,
+        };
+        variables[EmsTestActiveKey] = Ems("INI_EMS_TEST_ACTIVE", "EMS tests", row: true);
+        variables[EmsTestEndedSeqKey] = Ems("INI_EMS_TEST_ENDED_SEQ", "EMS test ended", row: false);
+        variables[EmsTestEndedIdKey] = Ems("INI_EMS_TEST_ENDED_ID", "EMS ended test", row: false);
+    }
+
+    /// <summary>The EMS test variables, spoken through <see cref="Global6000EmsTests"/>; false for any other.</summary>
+    private bool ProcessEmsTest(string varName, double value, ScreenReaderAnnouncer announcer)
+    {
+        switch (varName)
+        {
+            case EmsTestEndedIdKey:
+                _emsEndedId = value;
+                return true;
+            case EmsTestActiveKey:
+                // MainForm's mute wrap covers this row: a muted announcer drops it.
+                if (_emsTests.OnActive(value) is { } running) announcer.Announce(running);
+                return true;
+            case EmsTestEndedSeqKey:
+                if (_emsTests.OnEnded(value, _emsEndedId) is { } ended && !IsMonitorMuted(EmsTestActiveKey))
+                    announcer.Announce(ended);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     public override bool ProcessSimVarUpdate(string varName, double value, ScreenReaderAnnouncer announcer)
     {
         if (base.ProcessSimVarUpdate(varName, value, announcer)) return true;
         _readbackAnnouncer = announcer;
+        if (ProcessEmsTest(varName, value, announcer)) return true;
 
         bool panelSwitch = PanelSwitchKeys.Contains(varName);
         bool navTuning = Global6000Tuning.NavTuningKeyFor.Values.Contains(varName);
@@ -209,6 +269,7 @@ public partial class IniBuildsGlobal6000Definition
         _readbackTimer = null;
         _readbackAnnouncer = null;
         _mirrorSettleUntil = DateTime.MinValue;
+        _emsTests.Reset();
     }
 
     public override void OnVariableCacheCleared()
@@ -216,5 +277,6 @@ public partial class IniBuildsGlobal6000Definition
         base.OnVariableCacheCleared();
         // A reconnect re-delivers every value: seed them again rather than speak them.
         _lastValue.Clear();
+        _emsTests.Reset();
     }
 }

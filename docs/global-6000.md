@@ -478,11 +478,33 @@ Live, 2026-12-13, through BA's reader on display 4 (owner's go-ahead), SimBrief 
 
 Not yet measured: choosing a runway or procedure in the pop-up, the ARRIVALS side, ARR PERF, and typing an airway by hand.
 
+## The EMS window
+
+### Measured
+
+Live, 2026-12-16, aircraft 1.0.3, from inside EMS 1 over BA's loader (package version 3):
+
+- **The instrument.** Each EMS is its own instrument, `ini-g6000-ems` (`ini-g6000-ems.html` and `ini-g6000-ems.js` in `html_ui.fsarchive`, the page uncompressed), absent from the debugger's list like the displays. Its element's `templateID` is INI_G6000_EMS and `emsIndex` the unit (1 captain, 2 first officer); it has its own synced `eventBus`. Power is circuit 86 (`A:ELECTRICAL CIRCUIT VOLTAGE:86`); `emsSystem.power.on`, `startingUp` and `standby` give its state. After 120 s untouched it goes to standby, and the first key only wakes it.
+- **Keys.** `onInteractionEvent(['Global_EMS_<unit>_<KEY>'])`, the same as the cockpit keys: LSK1-6, RSK1-6, STAT, SYS, BUS, PREV_PG, NEXT_PG, CNTL, TEST, EMER, BRT_UP, BRT_DWN. The `H:Global_EMS_1_<KEY>` events reach it from SimConnect too (the fire test below ran that way).
+- **The screen.** `.ems-lcd.kind-(index|cb|ctrl)` holds `.ems-title`, `.ems-page` ("1/2"), `.ems-rows > .ems-row` (`.sel` when selected; its line from `top: 19.9% + 12.4% per line`) with `span.nm`, `span.bus`, `span.loc` and `span.st`, or `.ems-empty` ("NO CIRCUIT BREAKERS OUT"); then `.ems-msg`, and `.ems-ms` ("M", the unit that acted last). Index pages (SYS 2 pages, BUS 1) have a link on each side of a row; a breaker page reads name, bus, panel, IN or OUT; CNTL (SWITCH CONTROL, 3 pages), TEST (TEST CONTROL, 2 pages) and EMER (BUS ISOLATION CONTROL, 2 pages) read name and state. Captures: `tools/g6000-efb-test/fixtures/ems-pages.json`.
+- **Selection.** The left key toggles a row's selection (`selectOnly(isSelected ? null : row)`; on a breaker page it toggles the row in a multi-selection); the right key acts only on a selected row: `requestTest`, a breaker action or `cycleCtrl`. TEST selects FIRE TEST by itself, so TEST then the right key 1 runs the fire test; a left key first deselects it.
+- **Tests.** Ids 1 fire (15 s), 2 stall (20 s, on the ground), 3 and 4 aural warning (60 s), 5 and 6 lamp, 7 RAT. The EMS writes `L:INI_EMS_TEST_CMD` (the id) and claims `L:INI_EMS_MASTER`; the aircraft then sets `INI_EMS_TEST_ACTIVE` to the running test's id and `INI_EMS_TEST_LOCKOUT` 1, and at the end `INI_EMS_TEST_ENDED_ID` and a step of `INI_EMS_TEST_ENDED_SEQ`. Measured: CMD 1 and MASTER 1 at once, ACTIVE 1 and LOCKOUT 1 about 1 s later, all back to 0 with ENDED_SEQ 1 and ENDED_ID 1 after 15 s; the owner heard the fire bells.
+
+### How it works (G6K-11, G6K-12)
+
+1. **The loader** (package version 3, `msfsba-g6000-du-agent.js`) is also loaded into each EMS's page (`Global6000DuTemplate.BuildEmsPage`, built from the aircraft as G6K-10's display page is), and there speaks `msfsba_ems_hello / _req / _resp`.
+2. **The reader** (`coherent-g6000-ems-reader.js`) is sent to EMS 1 over the bus. `scrape()` returns the title, one `row:<n>` per row (text name[, bus][, panel], value its state, tag `selected`), one `lsk:<n>` / `rsk:<n>` link per side of an index row, `empty`, `pages` ("Page 1 of 2", only with two or more) and `message`; with the EMS off or starting, one `state` line ("EMS off", "EMS starting"). `pressKey(name)` returns `ok`, `off` or `unavailable` (BRT keys and anything else); in standby it sends the key twice.
+3. **The relay**: the FMS relay's script builds `__MSFSBA_G6000_EMS` beside `__MSFSBA_G6000_FMS` from one factory (unit 1, its own topics and words: "Reading the EMS.", "The EMS is not answering.", "EMS off.", "That key is not on this EMS.").
+4. **The window** (`Global6000EmsForm`, from the Global windows list, Ctrl+Shift+F) reads through a `CoherentRelayChannel` on the FMS client's socket. Lines from `Global6000EmsView`: "FIRE TEST: OFF, selected". Enter presses a line's left key, Shift+Enter its right key (a link's own key both); Alt+S, Y, B, C, T, E press STAT, SYS, BUS, CNTL, TEST, EMER; Page Up and Page Down the page keys; F5 reads again; Escape closes. A new page says its title and page number, another sheet its number, and the row pressed says its new state once (within 2.5 s); the relay's and the EMS's messages are spoken once.
+5. **The announcements** (`Global6000EmsTests`, the definition's EMS test variables): "Fire test running" when ACTIVE takes a test's id, "Fire test ended" when ENDED_SEQ steps, named by ENDED_ID (delivered first: the batch runs in name order). One Ctrl+M row, "EMS tests"; the end checks that row itself (`IsMuteWrapExempt`). The first readings after a connect are silent.
+
+Pinned by `ems-reader.test.js`, `ems-relay.test.js`, `du-loader.test.js`, `CoherentRelayChannelTests`, `Global6000EmsViewTests`, `Global6000WindowsTests` and `Global6000EmsTestsTests`.
+
 ## Waiting for the MFD project
 
 Still to come, over the same display package and bus:
-- The CCP, EMS and ACP keys and knobs, the CTP's other menus and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
-- EMS pages (circuit-breaker status, tests), synoptics, and the FMA's exact mode wording.
+- The CCP and ACP keys and knobs, the EMS's brightness keys and the first officer's EMS, the CTP's other menus and the audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
+- Synoptics, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights. (EFB brightness and the mount are in the EFB's own controls.)
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
@@ -517,7 +539,7 @@ Still to come, over the same display package and bus:
 
 ## Rules this doc backs
 
-G6K-1 to G6K-9 are in `.claude/rules/global-6000.md`; the measurements behind the others:
+G6K-1 to G6K-12 are in `.claude/rules/global-6000.md`; the measurements behind the others:
 
 - **The write is the pair** `<v> (>L:X) (>H:X)`, invariant-formatted, one control per calculator call.
 - **The stock electrical simvars don't report the Global:** read `INI_AC_POWER_AVAILABLE` and the `INI_*` bus vars.

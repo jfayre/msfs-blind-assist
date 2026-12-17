@@ -436,6 +436,7 @@ public partial class IniBuildsGlobal6000Definition
             variables[kvp.Key] = kvp.Value;
         }
         AddAutopilotStateVariables(variables);
+        AddEmsTestVariables(variables);
         return variables;
     }
 

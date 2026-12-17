@@ -290,7 +290,7 @@ Each display key opens a live window read from the Fenix. When the Fenix cannot 
 - **Input Shift+1** to **Shift+4** — Push the heading, altitude, speed and vertical speed knobs.
 - **Input Ctrl+1** to **Ctrl+4** — Pull the heading, altitude, speed and vertical speed knobs.
 - **Input Ctrl+Shift+D** — Open the DCDU window.
-- **Input Ctrl+Shift+F** — Open the Fenix windows list: Engines, Cabin, Failures, Fenix documents, Fenix options, PFD, ND, E/WD, SD, ISIS and DCDU. On any other aircraft you hear *"This aircraft has no extra windows."*
+- **Input Ctrl+Shift+F** — Open the Fenix windows list: Engines, Cabin, Failures, Fenix documents, Fenix options, PFD, ND, E/WD, SD, ISIS and DCDU. On the iniBuilds Global 6000 it opens the Global windows list (FMS and EMS); on any other aircraft you hear *"This aircraft has no extra windows."*
 
 Ctrl+P opens the autopilot window: AP1, AP2, ATHR, APPR, LOC, EXPED and the disconnect buttons for each side. Input Shift+T opens the Fenix's own EFB web page, where **Alt+Home** goes back to the EFB's home screen.
 
@@ -665,6 +665,7 @@ Full explanations: [iniBuilds Global 6000](inibuilds-global-6000.md).
 - **Input Shift+T** — Captain's EFB.
 - **Input Ctrl+Shift+T** — First Officer's EFB.
 - **Input Shift+M** — The FMS window, read from the pedestal display.
+- **Input Ctrl+Shift+F** — The Global windows list: FMS and EMS.
 
 Ctrl+A rounds the altitude to the nearest 100 feet.
 
@@ -682,6 +683,14 @@ Ctrl+A rounds the altitude to the nearest 100 feet.
 - **Delete** — clear the selected field on the FMS. **Backspace** — CLR: the scratchpad first, then the field.
 - **Alt+S** — the scratchpad.
 - **F5** — read the page again.
+
+### Keys in the EMS window {#hk-global6000-ems}
+
+- **Enter** on a row — its left key: select the row, or clear it when selected; on a list of systems or buses, open that page.
+- **Shift+Enter** on a row — its right key: act on the selected row (run a test, pull or reset a breaker, switch a control).
+- **Alt+S** — STAT. **Alt+Y** — SYS. **Alt+B** — BUS. **Alt+C** — CNTL. **Alt+T** — TEST. **Alt+E** — EMER.
+- **Page Up** and **Page Down** — the previous and next sheet.
+- **F5** — read the screen again. **Escape** — close the window.
 
 ### General keys that differ or don't work here {#hk-global6000-differ}
 
