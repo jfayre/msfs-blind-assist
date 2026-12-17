@@ -152,4 +152,60 @@ public class Global6000DuTemplateTests : IDisposable
     [Fact]
     public void BuildPage_WithNoAircraftFound_IsNull()
         => Assert.Null(Global6000DuTemplate.BuildPage(Community));
+
+    // The EMS's page as 1.0.3 ships it (507 bytes, uncompressed, measured 2026-12-16): the same shape as the
+    // display's, the loader goes after ini-g6000-ems.js.
+    private const string EmsPage =
+        "<script type=\"text/html\" id=\"INI_G6000_EMS\">\n"
+        + "    <div id=\"Mainframe\">\n"
+        + "        <div id=\"Electricity\" state=\"off\"></div>\n"
+        + "    </div>\n"
+        + "</script>\n"
+        + "<link rel=\"stylesheet\" href=\"ini-g6000-ems.css\" />\n"
+        + "<script type=\"text/html\" import-script=\"/JS/SimPlane.js\"></script>\n"
+        + "<script type=\"text/html\" import-script=\"/JS/NetBingMap.js\"></script>\n"
+        + "<script type=\"text/html\" import-script=\"/JS/dataStorage.js\"></script>\n"
+        + "<script type=\"text/html\" import-script=\"/Pages/VCockpit/Instruments/ini-g6000-ems/ini-g6000-ems.js\"></script>";
+
+    private const string EmsPagePath = @"pages\vcockpit\instruments\ini-g6000-ems\ini-g6000-ems.html";
+
+    [Fact]
+    public void AddEmsLoader_PutsTheLoaderRightAfterTheEmsScript()
+        => Assert.Equal(EmsPage + "\n" + Global6000DuTemplate.LoaderTag, Global6000DuTemplate.AddEmsLoader(EmsPage));
+
+    [Fact]
+    public void AddEmsLoader_KeepsThePagesOwnLineEndings()
+    {
+        string built = Global6000DuTemplate.AddEmsLoader(EmsPage.Replace("\n", "\r\n") + "\r\n")!;
+        Assert.EndsWith("ini-g6000-ems.js\"></script>\r\n" + Global6000DuTemplate.LoaderTag + "\r\n", built);
+    }
+
+    // The display's page does not import the EMS script: not one AddEmsLoader extends, and the other way round.
+    [Fact]
+    public void AddEmsLoader_WithoutTheEmsScript_IsNull()
+    {
+        Assert.Null(Global6000DuTemplate.AddEmsLoader(AircraftPage));
+        Assert.Null(Global6000DuTemplate.AddLoader(EmsPage));
+    }
+
+    [Fact]
+    public void BuildEmsPage_ReadsTheStoreAircraftsArchive()
+    {
+        WriteArchive(OneStoreArchive, (PagePath, AircraftPage, false), (EmsPagePath, EmsPage, false));
+        Assert.Equal(EmsPage + "\n" + Global6000DuTemplate.LoaderTag, Global6000DuTemplate.BuildEmsPage(Community));
+        Assert.Equal(AircraftPage + "\n" + Global6000DuTemplate.LoaderTag, Global6000DuTemplate.BuildPage(Community));
+    }
+
+    [Fact]
+    public void BuildEmsPage_ReadsALooseCopyInCommunity()
+    {
+        string loose = Path.Combine(Community, "inibuilds-aircraft-glex", "html_ui", "pages", "vcockpit", "instruments", "ini-g6000-ems", "ini-g6000-ems.html");
+        Directory.CreateDirectory(Path.GetDirectoryName(loose)!);
+        File.WriteAllText(loose, EmsPage);
+        Assert.Equal(EmsPage + "\n" + Global6000DuTemplate.LoaderTag, Global6000DuTemplate.BuildEmsPage(Community));
+    }
+
+    [Fact]
+    public void BuildEmsPage_WithNoAircraftFound_IsNull()
+        => Assert.Null(Global6000DuTemplate.BuildEmsPage(Community));
 }

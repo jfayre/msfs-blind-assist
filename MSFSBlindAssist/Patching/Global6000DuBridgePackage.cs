@@ -19,7 +19,8 @@ namespace MSFSBlindAssist.Patching
     {
         public const string FolderName = "zzz-msfsba-g6000-du-bridge";
         public const string VersionFileName = "msfsba-version.txt";
-        public const int Version = 2;
+        // 3: the loader also goes into the EMS (ini-g6000-ems.html) and answers there on its own topics.
+        public const int Version = 3;
 
         public enum PackageState { Missing, Outdated, Current }
 
@@ -30,12 +31,17 @@ namespace MSFSBlindAssist.Patching
         public static readonly string PageRelativePath =
             Path.Combine("html_ui", "pages", "vcockpit", "instruments", "ini-g6000-du", "ini-g6000-du.html");
 
+        /// <summary>The EMS page inside the package, over the aircraft's own.</summary>
+        public static readonly string EmsPageRelativePath =
+            Path.Combine("html_ui", "pages", "vcockpit", "instruments", "ini-g6000-ems", "ini-g6000-ems.html");
+
         /// <summary>
         /// Missing, an older version (the prototype has no version file), or this one. With
-        /// <paramref name="expectedPage"/> (<see cref="Global6000DuTemplate.BuildPage"/>), a package whose
-        /// display page differs from it is Outdated too: the aircraft was updated since the install.
+        /// <paramref name="expectedPage"/> (<see cref="Global6000DuTemplate.BuildPage"/>) or
+        /// <paramref name="expectedEmsPage"/> (<see cref="Global6000DuTemplate.BuildEmsPage"/>), a package whose
+        /// page differs from it is Outdated too: the aircraft was updated since the install.
         /// </summary>
-        public static PackageState GetState(string communityPath, string? expectedPage = null)
+        public static PackageState GetState(string communityPath, string? expectedPage = null, string? expectedEmsPage = null)
         {
             string dir = Path.Combine(communityPath, FolderName);
             if (!Directory.Exists(dir)) return PackageState.Missing;
@@ -45,14 +51,21 @@ namespace MSFSBlindAssist.Patching
                 if (File.Exists(file) && int.TryParse(File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out int v) && v >= Version)
                 {
-                    if (expectedPage == null) return PackageState.Current;
-                    string page = Path.Combine(dir, PageRelativePath);
-                    if (File.Exists(page) && SamePage(File.ReadAllText(page), expectedPage)) return PackageState.Current;
-                    Log.Info("Patching", "The Global's display page changed since BA's display package was installed.");
+                    if (PageMatches(dir, PageRelativePath, expectedPage) && PageMatches(dir, EmsPageRelativePath, expectedEmsPage))
+                        return PackageState.Current;
+                    Log.Info("Patching", "The Global's display or EMS page changed since BA's display package was installed.");
                 }
             }
             catch (Exception ex) { Log.Debug("Patching", $"Global 6000 display package unreadable: {ex.Message}"); }
             return PackageState.Outdated;
+        }
+
+        // No page to compare goes by the version alone.
+        private static bool PageMatches(string dir, string relativePath, string? expected)
+        {
+            if (expected == null) return true;
+            string page = Path.Combine(dir, relativePath);
+            return File.Exists(page) && SamePage(File.ReadAllText(page), expected);
         }
 
         private static bool SamePage(string a, string b)
@@ -80,9 +93,9 @@ namespace MSFSBlindAssist.Patching
         /// would load a leftover as a second package). The old copy is renamed away, never deleted in
         /// place: a file held open fails the rename cleanly and leaves the old package whole.
         /// <paramref name="page"/>, the display page built from the installed aircraft, replaces the
-        /// shipped copy; null keeps the shipped copy.
+        /// shipped copy, and <paramref name="emsPage"/> the EMS's; null keeps the shipped copy.
         /// </summary>
-        public static bool Install(string communityPath, string sourceDir, string? page = null)
+        public static bool Install(string communityPath, string sourceDir, string? page = null, string? emsPage = null)
         {
             if (!Directory.Exists(sourceDir)) return false;
             string target = Path.Combine(communityPath, FolderName);
@@ -95,12 +108,8 @@ namespace MSFSBlindAssist.Patching
                 if (Directory.Exists(staging)) DeleteTree(staging);
                 if (Directory.Exists(backup)) DeleteTree(backup);
                 CopyTree(sourceDir, staging);
-                if (page != null)
-                {
-                    string pagePath = Path.Combine(staging, PageRelativePath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(pagePath)!);
-                    File.WriteAllText(pagePath, page, new UTF8Encoding(false));
-                }
+                WritePage(staging, PageRelativePath, page);
+                WritePage(staging, EmsPageRelativePath, emsPage);
                 File.WriteAllText(Path.Combine(staging, "layout.json"), BuildLayout(staging), new UTF8Encoding(false));
                 if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
                 Directory.Move(staging, target);
@@ -116,6 +125,14 @@ namespace MSFSBlindAssist.Patching
             try { if (Directory.Exists(backup)) DeleteTree(backup); }
             catch (Exception ex) { Log.Debug("Patching", $"Old Global 6000 display package left at {backup}: {ex.Message}"); }
             return true;
+        }
+
+        private static void WritePage(string root, string relativePath, string? page)
+        {
+            if (page == null) return;
+            string pagePath = Path.Combine(root, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(pagePath)!);
+            File.WriteAllText(pagePath, page, new UTF8Encoding(false));
         }
 
         // The Store simulator's package folders can carry the read-only mark (measured 2026-12-16 on a

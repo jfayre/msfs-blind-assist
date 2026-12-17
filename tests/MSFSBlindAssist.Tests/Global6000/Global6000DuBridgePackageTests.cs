@@ -21,7 +21,35 @@ public class Global6000DuBridgePackageTests : IDisposable
         Directory.CreateDirectory(agentDir);
         File.WriteAllText(Path.Combine(agentDir, "msfsba-g6000-du-agent.js"), "// loader");
         File.WriteAllText(Path.Combine(Source, "manifest.json"), "{}");
-        File.WriteAllText(Path.Combine(Source, Global6000DuBridgePackage.VersionFileName), "2\n");
+        File.WriteAllText(Path.Combine(Source, Global6000DuBridgePackage.VersionFileName), "3\n");
+    }
+
+    // Package 3 adds the EMS page: a package of version 2 (the display page only) must be refreshed.
+    [Fact]
+    public void Version2Package_IsOutdated()
+    {
+        Directory.CreateDirectory(Installed);
+        File.WriteAllText(Path.Combine(Installed, Global6000DuBridgePackage.VersionFileName), "2");
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Outdated, Global6000DuBridgePackage.GetState(Community));
+    }
+
+    [Fact]
+    public void Install_WritesBothPages()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "display page", "ems page"));
+        Assert.Equal("display page", File.ReadAllText(Path.Combine(Installed, Global6000DuBridgePackage.PageRelativePath)));
+        Assert.Equal("ems page", File.ReadAllText(Path.Combine(Installed, Global6000DuBridgePackage.EmsPageRelativePath)));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Current,
+            Global6000DuBridgePackage.GetState(Community, "display page", "ems page"));
+    }
+
+    // An aircraft update that changes only the EMS page still asks for the refresh.
+    [Fact]
+    public void GetState_WhenOnlyTheEmsPageChanged_IsOutdated()
+    {
+        Assert.True(Global6000DuBridgePackage.Install(Community, Source, "display page", "ems page of 1.0.3"));
+        Assert.Equal(Global6000DuBridgePackage.PackageState.Outdated,
+            Global6000DuBridgePackage.GetState(Community, "display page", "ems page of 1.0.4"));
     }
 
     public void Dispose()

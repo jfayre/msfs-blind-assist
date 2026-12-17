@@ -5,9 +5,9 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.Patching
 {
     /// <summary>
-    /// The display page BA's package puts over the Global's ini-g6000-du.html, built from the installed
-    /// aircraft's own page plus BA's loader line (docs/global-6000.md, "The FMS window"). Built afresh at
-    /// each Shift+M, so an iniBuilds update that changes the page only asks for a reinstall and a restart,
+    /// The display page BA's package puts over the Global's ini-g6000-du.html, and the EMS page over its
+    /// ini-g6000-ems.html, each built from the installed aircraft's own page plus BA's loader line
+    /// (docs/global-6000.md, "The FMS window" and "The EMS window"). Built afresh at each open, so an iniBuilds update that changes the page only asks for a reinstall and a restart,
     /// never leaves the displays on a stale copy. When the aircraft's files cannot be found or read, the
     /// copy shipped in Resources\G6000DuBridge stays the fallback.
     /// </summary>
@@ -18,9 +18,11 @@ namespace MSFSBlindAssist.Patching
             "<script type=\"text/html\" import-script=\"/Pages/VCockpit/Instruments/msfsba-g6000/msfsba-g6000-du-agent.js\"></script>";
 
         private const string DisplayScript = "/Pages/VCockpit/Instruments/ini-g6000-du/ini-g6000-du.js\"";
+        private const string EmsScript = "/Pages/VCockpit/Instruments/ini-g6000-ems/ini-g6000-ems.js\"";
         private const string LoaderScript = "/Pages/VCockpit/Instruments/msfsba-g6000/msfsba-g6000-du-agent.js\"";
         private const string AircraftFolder = "inibuilds-aircraft-glex";
         private const string PagePath = "pages/vcockpit/instruments/ini-g6000-du/ini-g6000-du.html";
+        private const string EmsPagePath = "pages/vcockpit/instruments/ini-g6000-ems/ini-g6000-ems.html";
 
         /// <summary>The aircraft's page with the loader line, or null when the aircraft cannot be read.</summary>
         public static string? BuildPage(string communityPath)
@@ -32,15 +34,30 @@ namespace MSFSBlindAssist.Patching
             return built;
         }
 
+        /// <summary>The aircraft's EMS page (ini-g6000-ems.html) with the loader line, or null when it cannot be read.</summary>
+        public static string? BuildEmsPage(string communityPath)
+        {
+            string? page = FindAircraftEmsPage(communityPath);
+            if (page == null) return null;
+            string? built = AddEmsLoader(page);
+            if (built == null) Log.Warn("Patching", "The Global's EMS page no longer starts ini-g6000-ems.js: using BA's own copy.");
+            return built;
+        }
+
         /// <summary>
         /// Puts <see cref="LoaderTag"/> on its own line right after the line that imports the display's
         /// script, in the page's own line endings. A page that already loads it is returned as it is; one
         /// that does not import the display script is not one BA knows how to extend (null).
         /// </summary>
-        public static string? AddLoader(string page)
+        public static string? AddLoader(string page) => AddLoaderAfter(page, DisplayScript);
+
+        /// <summary>As <see cref="AddLoader"/>, after the EMS page's ini-g6000-ems.js import.</summary>
+        public static string? AddEmsLoader(string page) => AddLoaderAfter(page, EmsScript);
+
+        private static string? AddLoaderAfter(string page, string script)
         {
             if (page.Contains(LoaderScript, StringComparison.OrdinalIgnoreCase)) return page;
-            int at = page.IndexOf(DisplayScript, StringComparison.OrdinalIgnoreCase);
+            int at = page.IndexOf(script, StringComparison.OrdinalIgnoreCase);
             if (at < 0) return null;
             string newline = page.Contains("\r\n") ? "\r\n" : "\n";
             int lineEnd = page.IndexOf('\n', at);
@@ -54,24 +71,29 @@ namespace MSFSBlindAssist.Patching
         /// its html_ui.fsarchive. Looks in Community and in the official folders beside it
         /// (Official2024\OneStore for the Marketplace aircraft). Null when none is found.
         /// </summary>
-        public static string? FindAircraftPage(string communityPath)
+        public static string? FindAircraftPage(string communityPath) => FindAircraftFile(communityPath, PagePath, "display page");
+
+        /// <summary>The installed Global's ini-g6000-ems.html, found as <see cref="FindAircraftPage"/> finds the display's.</summary>
+        public static string? FindAircraftEmsPage(string communityPath) => FindAircraftFile(communityPath, EmsPagePath, "EMS page");
+
+        private static string? FindAircraftFile(string communityPath, string pagePath, string what)
         {
             foreach (string dir in AircraftFolders(communityPath))
             {
                 try
                 {
-                    string loose = Path.Combine(dir, "html_ui", PagePath.Replace('/', Path.DirectorySeparatorChar));
+                    string loose = Path.Combine(dir, "html_ui", pagePath.Replace('/', Path.DirectorySeparatorChar));
                     if (File.Exists(loose)) return File.ReadAllText(loose);
                     string archive = Path.Combine(dir, "html_ui", "html_ui.fsarchive");
                     if (File.Exists(archive))
                     {
-                        string? page = ReadArchiveEntry(archive, PagePath);
+                        string? page = ReadArchiveEntry(archive, pagePath);
                         if (page != null) return page;
                     }
                 }
-                catch (Exception ex) { Log.Debug("Patching", $"Could not read the Global's display page in {dir}: {ex.Message}"); }
+                catch (Exception ex) { Log.Debug("Patching", $"Could not read the Global's {what} in {dir}: {ex.Message}"); }
             }
-            Log.Info("Patching", "The Global's own display page was not found: using BA's own copy.");
+            Log.Info("Patching", $"The Global's own {what} was not found: using BA's own copy.");
             return null;
         }
 
