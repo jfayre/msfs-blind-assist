@@ -308,9 +308,6 @@ namespace MSFSBlindAssist.SimConnect
 
         private string? BuildCommandExpression(string command, Dictionary<string, string>? payload)
         {
-            string Idx() => payload != null && payload.TryGetValue("index", out var i) ? i : "0";
-            string Val() => payload != null && payload.TryGetValue("value", out var v) ? v : "";
-
             switch (command)
             {
                 case "get_display_elements":
@@ -320,20 +317,45 @@ namespace MSFSBlindAssist.SimConnect
                     _forceNextPush = true;
                     return null;
                 case "click_display_element":
-                    if (ClickInterceptor != null && int.TryParse(Idx(), out int clicked) && ClickInterceptor(clicked)) return null;
-                    return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())})";
+                    string idx = payload != null && payload.TryGetValue("index", out var i) ? i : "0";
+                    if (ClickInterceptor != null && int.TryParse(idx, out int clicked) && ClickInterceptor(clicked)) return null;
+                    break;
+            }
+            return CommandExpression(_agentGlobal, command, payload);
+        }
+
+        /// <summary>The expression a window command runs on a reader's global (null for none); shared with
+        /// <see cref="CoherentRelayChannel"/>.</summary>
+        internal static string? CommandExpression(string agentGlobal, string command, Dictionary<string, string>? payload)
+        {
+            string Idx() => payload != null && payload.TryGetValue("index", out var i) ? i : "0";
+            string Val() => payload != null && payload.TryGetValue("value", out var v) ? v : "";
+
+            switch (command)
+            {
+                case "click_display_element":
+                    return $"window.{agentGlobal} && {agentGlobal}.clickElement({JsInt(Idx())})";
                 case "set_element_value":
-                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())})";
+                    return $"window.{agentGlobal} && {agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())})";
                 case "delete_element_value":
                     // Only a reader with a delete (the Global's FMS) answers; any other has none, and the guard skips it.
-                    return $"window.{_agentGlobal} && {_agentGlobal}.deleteValue && {_agentGlobal}.deleteValue({JsInt(Idx())})";
+                    return $"window.{agentGlobal} && {agentGlobal}.deleteValue && {agentGlobal}.deleteValue({JsInt(Idx())})";
                 case "press_key":
-                    // A device key by name (the Global FMS window's keypad keys); a reader without keys ignores it.
-                    return $"window.{_agentGlobal} && {_agentGlobal}.pressKey && {_agentGlobal}.pressKey({JsStr(Val())})";
+                    // A device key by name (the Global FMS and EMS windows' keys); a reader without keys ignores it.
+                    return $"window.{agentGlobal} && {agentGlobal}.pressKey && {agentGlobal}.pressKey({JsStr(Val())})";
                 default:
                     return null;
             }
         }
+
+        /// <summary>
+        /// A second reader behind this client's socket (the Global's EMS relay beside its FMS relay, DBG-9):
+        /// it evaluates on this socket and asks this client to reinstall its script when the global is gone.
+        /// The client must be started; its socket stays warm while its own window is hidden.
+        /// </summary>
+        internal CoherentRelayChannel CreateChannel(string agentGlobal)
+            => new CoherentRelayChannel(EvalAsync, agentGlobal, () => _connected && _agentInstalled,
+                                        () => _agentInstalled = false);
 
         private static string JsStr(string s) => JsonSerializer.Serialize(s);
         private static string JsInt(string s) => int.TryParse(s, out var n) ? n.ToString() : "0";
@@ -587,9 +609,7 @@ namespace MSFSBlindAssist.SimConnect
                 return;
             }
 
-            ScrapeResult? result;
-            try { result = JsonSerializer.Deserialize<ScrapeResult>(raw); }
-            catch { return; }
+            ScrapeResult? result = ParseScrape(raw);
             if (result == null || !result.ok) return;
 
             _lastGoodScrapeUtc = DateTime.UtcNow;
@@ -632,47 +652,65 @@ namespace MSFSBlindAssist.SimConnect
             if (elHash != _lastElementsHash)
             {
                 _lastElementsHash = elHash;
-                var data = new Dictionary<string, string>
-                {
-                    ["count"] = elements.Count.ToString(),
-                    ["page"] = result.page ?? ""
-                };
-                for (int i = 0; i < elements.Count; i++)
-                {
-                    // The agent's STAMPED idx — this, not the list position i, is what
-                    // clickElement/setValue look up. They diverge because the list is
-                    // sorted+deduped after stamping.
-                    data[$"items.{i}.aidx"] = elements[i].idx.ToString();
-                    data[$"items.{i}.text"] = elements[i].text ?? "";
-                    data[$"items.{i}.tag"] = elements[i].tag ?? "";
-                    data[$"items.{i}.role"] = elements[i].role ?? "";
-                    data[$"items.{i}.value"] = elements[i].value ?? "";
-                    data[$"items.{i}.type"] = elements[i].controlType ?? "";
-                    data[$"items.{i}.clickable"] = elements[i].clickable ? "true" : "false";
-                    data[$"items.{i}.kind"] = elements[i].kind ?? "";
-                    data[$"items.{i}.level"] = elements[i].level.ToString();
-                    data[$"items.{i}.live"] = elements[i].live ?? "";
-                    data[$"items.{i}.disabled"] = elements[i].disabled ? "true" : "false";
-                    // Present only when the agent asked for it (the MD-11 stepper arrows and tiles);
-                    // the form treats absence as false, so no other EFB's push changes by a byte.
-                    if (elements[i].announceChange) data[$"items.{i}.announceChange"] = "true";
-                    // The agent's stable reconcile key: the MD-11 tiles, stepper arrows and read-outs,
-                    // whose label carries changing state. Present only when stamped, so a key-less
-                    // agent's push is unchanged.
-                    if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
-                    // Options for a real <select>; unit-separator joined.
-                    if (elements[i].options is { Count: > 0 })
-                        data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
-                    // Range (slider) bounds for controlType "range".
-                    var inv = System.Globalization.CultureInfo.InvariantCulture;
-                    if (elements[i].min is { } mn) data[$"items.{i}.min"] = mn.ToString(inv);
-                    if (elements[i].max is { } mx) data[$"items.{i}.max"] = mx.ToString(inv);
-                    if (elements[i].step is { } sp) data[$"items.{i}.step"] = sp.ToString(inv);
-                }
+                var data = ElementsData(result);
                 Raise("fbw_efb_elements", data);
                 _lastElementsData = data;
                 _forceNextPush = false;
             }
+        }
+
+        /// <summary>A scrape's JSON, or null when it does not parse.</summary>
+        internal static ScrapeResult? ParseScrape(string raw)
+        {
+            try { return JsonSerializer.Deserialize<ScrapeResult>(raw); }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// The "fbw_efb_elements" push for a full scrape: the client's, and <see cref="CoherentRelayChannel"/>'s
+        /// for a reader behind the same socket, so both reach a window in one shape.
+        /// </summary>
+        internal static Dictionary<string, string> ElementsData(ScrapeResult result)
+        {
+            var elements = result.elements ?? new List<ScrapeElement>();
+            var data = new Dictionary<string, string>
+            {
+                ["count"] = elements.Count.ToString(),
+                ["page"] = result.page ?? ""
+            };
+            for (int i = 0; i < elements.Count; i++)
+            {
+                // The agent's STAMPED idx — this, not the list position i, is what
+                // clickElement/setValue look up. They diverge because the list is
+                // sorted+deduped after stamping.
+                data[$"items.{i}.aidx"] = elements[i].idx.ToString();
+                data[$"items.{i}.text"] = elements[i].text ?? "";
+                data[$"items.{i}.tag"] = elements[i].tag ?? "";
+                data[$"items.{i}.role"] = elements[i].role ?? "";
+                data[$"items.{i}.value"] = elements[i].value ?? "";
+                data[$"items.{i}.type"] = elements[i].controlType ?? "";
+                data[$"items.{i}.clickable"] = elements[i].clickable ? "true" : "false";
+                data[$"items.{i}.kind"] = elements[i].kind ?? "";
+                data[$"items.{i}.level"] = elements[i].level.ToString();
+                data[$"items.{i}.live"] = elements[i].live ?? "";
+                data[$"items.{i}.disabled"] = elements[i].disabled ? "true" : "false";
+                // Present only when the agent asked for it (the MD-11 stepper arrows and tiles);
+                // the form treats absence as false, so no other EFB's push changes by a byte.
+                if (elements[i].announceChange) data[$"items.{i}.announceChange"] = "true";
+                // The agent's stable reconcile key: the MD-11 tiles, stepper arrows and read-outs,
+                // whose label carries changing state. Present only when stamped, so a key-less
+                // agent's push is unchanged.
+                if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
+                // Options for a real <select>; unit-separator joined.
+                if (elements[i].options is { Count: > 0 })
+                    data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
+                // Range (slider) bounds for controlType "range".
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (elements[i].min is { } mn) data[$"items.{i}.min"] = mn.ToString(inv);
+                if (elements[i].max is { } mx) data[$"items.{i}.max"] = mx.ToString(inv);
+                if (elements[i].step is { } sp) data[$"items.{i}.step"] = sp.ToString(inv);
+            }
+            return data;
         }
 
         /// <summary>
@@ -837,7 +875,7 @@ namespace MSFSBlindAssist.SimConnect
 
         // ---- scrape DTOs -------------------------------------------------
 
-        private sealed class ScrapeResult
+        internal sealed class ScrapeResult
         {
             public bool ok { get; set; }
             // Dirty-gate short-circuit token from the agent's MutationObserver: true means the page
